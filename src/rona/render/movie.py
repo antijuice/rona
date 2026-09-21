@@ -75,6 +75,12 @@ class MovieOptions:
     #: structure, ``arcs`` for an arc diagram.  A structure drawing is what the
     #: eye reads as a fold; arcs stay legible in a tile only a few pixels wide.
     tile_style: str = "structure"
+    #: Heading for the gallery.  Worth setting when the population panels are
+    #: keyed by something other than individual structures - a basin-grouped
+    #: ensemble shows one tile at 45% beside a header reporting the dominant
+    #: *structure* at 15%, and unless the panel says which it is, the two numbers
+    #: read as a contradiction.
+    gallery_title: str = "structures in the ensemble now \u00b7 width = population"
 
 
 def _require_matplotlib():
@@ -95,7 +101,14 @@ def _require_matplotlib():
 def _series_structures(ensemble, opt: MovieOptions) -> list[str]:
     if opt.mode == "trajectory":
         index = opt.trajectory
-        return [row[index] for row in ensemble.structures]
+        rows = ensemble.structures
+        if any(index >= len(row) for row in rows):
+            raise ValueError(
+                f"trajectory {index} does not exist in this ensemble; a solved "
+                "master equation has no sampled trajectories, so use "
+                "mode='ensemble' or mode='dominant'"
+            )
+        return [row[index] for row in rows]
     return [s for s, _p in ensemble.dominant()]
 
 
@@ -302,7 +315,8 @@ def render_frames(
             cursor.set_xdata([key, key])
         if opt.gallery:
             _draw_gallery(
-                ax_gallery, occupancy_labels, occupancy[:, key], n_total, opt
+                ax_gallery, occupancy_labels, occupancy[:, key], n_total, opt,
+                length=length,
             )
         else:
             ax_gallery.axis("off")
@@ -343,7 +357,7 @@ def _draw_kymograph(ax, ensemble, index, times) -> None:
         ax.spines[spine].set_visible(False)
 
 
-def _draw_gallery(ax, labels, column, n_total, opt) -> None:
+def _draw_gallery(ax, labels, column, n_total, opt, *, length=None) -> None:
     """Competing structures as tiles whose width is their population.
 
     Each tile carries a miniature secondary structure by default - that is what
@@ -378,13 +392,17 @@ def _draw_gallery(ax, labels, column, n_total, opt) -> None:
         )
         if tile.index < 0 or tile.label == OPEN_CHAIN:
             continue
+        # Labels are padded to the full sequence so that a fold keeps one
+        # identity while the chain grows; drawing that padding would give every
+        # tile a long empty tail, so trim back to what has been transcribed.
+        drawn = tile.label if length is None else tile.label[:length]
         if opt.tile_style == "arcs" or (x1 - x0) < 0.045:
-            _mini_arcs(ax, tile.label, x0, x1, 0.02, 0.92, n_total)
+            _mini_arcs(ax, drawn, x0, x1, 0.02, 0.92, n_total)
         else:
-            _mini_structure(ax, tile.label, x0, x1, 0.02, 0.92, n_total)
+            _mini_structure(ax, drawn, x0, x1, 0.02, 0.92, n_total)
 
     ax.set_title(
-        "structures in the ensemble now \u00b7 width = population",
+        opt.gallery_title,
         fontsize=11, loc="left", color=colors.ELEMENT_COLORS["text"],
     )
 
