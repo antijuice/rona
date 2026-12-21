@@ -5,6 +5,50 @@ molecule, and a reconstruction of the method from that statement.*
 
 ---
 
+## Abstract
+
+Let `Σ` be a finite alphabet, `R ⊆ Σ × Σ` symmetric, `θ ∈ ℕ`, and `c : [N] → Σ` a word. For
+each `n ≤ N` let `S_n` be the set of **non-crossing partial matchings** of `[n]` whose
+elements `{i,j}` satisfy `j − i − 1 ≥ θ` and `(c(i), c(j)) ∈ R`; `|S_n|` grows exponentially
+(base `≈ 2.27` for `θ = 3`). Let `H : S_n → ℝ` be **additive over the faces of the nesting
+forest**, let `π ∝ e^{−βH}`, and let `Q_n` be the generator of the reversible chain whose
+moves insert or delete one element. The spaces are nested, `S_n ⊂ S_{n+1}`, and a schedule
+advances `n` in time.
+
+**Problem P.** Compute `p_n(t)`, the law at each length, to `‖·‖₁ ≤ ε`, *with a computable
+a-posteriori bound*, in time sub-exponential in `N`.
+
+Three structural facts make this more than a generic master equation, and all three are
+consequences of the definitions alone. **(T1)** `Z_n = Σ e^{−βH}` is computable in `O(n³)`
+without enumeration, conditionally as well as unconditionally, so `π` can be interrogated
+exactly while `p_n(t)` cannot. **(T2)** `H` is additive across any element of the matching.
+**(T3)** Non-crossing means a present element *separates the remaining admissible elements*,
+so conditioning on it yields an exact Cartesian product.
+
+From these: conditional on a set of elements, the generator is a **Kronecker sum** and the
+semigroup a **tensor product** (Theorem 3), so a rank-one law is propagated exactly on a
+fibre at cost `Σ_a |S[P_a]|` in place of `∏_a |S[P_a]|`; an anchored interior region's
+generator is **independent of `n`** (Corollary 3.1), so it is sealed against the schedule;
+and the minimum support for a given `ε` is bounded by Rényi entropies computable from
+`Z(αβ)` (D2). The method is therefore an *adaptive, certified, conditionally-Kronecker*
+integrator. Measured: 3.1× over a flat solver at 82 positions, growing with `n`; nothing at
+all on instances whose equilibrium marginals are diffuse, which §7 predicts from the
+statement alone.
+
+None of the three theorems is new (§10): Lemmas 1–2 are the standard non-crossing recursion
+and loop decomposition, and Theorem 3 is the local term of a stochastic automata network.
+What may be new is that the components are **not declared by the model** but discovered at
+runtime from the state space's combinatorics, change while the computation runs, and carry a
+price computed rather than bounded.
+
+**Status.** Two of the facts the method reports a certificate from are not theorems (A1, A2).
+§8 states **twenty-nine open problems in seven groups** — what the number means, what to
+store, how hard the problem is, what can be deleted, what happens when the potential is
+itself a state, what the output is for, and whether the formulation is forced at all — with
+a dependency structure and an explicit account of how the list fails to be exhaustive.
+
+---
+
 ## 0. Why restate it
 
 The engine in `src/rona/master/` was built downward from chemistry: a nearest-neighbour
@@ -214,6 +258,29 @@ the problem is not just "solve for `π_N`".
 
 ---
 
+### 1.6 The standing assumptions, and where each is questioned
+
+Nine choices have been made. Each buys something specific, and each is challenged by a
+numbered problem in §8 — which is the short answer to whether the structure above is forced.
+It is not.
+
+| | Assumption | What it buys | Questioned by |
+|---|---|---|---|
+| **S1** | configurations are **non-crossing** | Lemma 1, hence T3 and the product | C3, E1(iii) |
+| **S2** | `H` is **additive over faces** | Lemma 2, hence T1 and T2 | E1(i) |
+| **S3** | rates satisfy **detailed balance** | Theorem 4, T1, every certificate in the document | E3 |
+| **S4** | moves insert or delete **one element** | a self-inverse move graph; the product in Theorem 3 | C0 |
+| **S5** | the schedule is **exogenous and deterministic** | `ι_n` carries the law exactly (§1.5) | E2 |
+| **S6** | the law is a **vector over an explicit retained set** | truncation, and `ε_eq` as a computable bound | G3 |
+| **S7** | the decomposition follows the **nesting forest** | Corollary 1.1, Corollary 3.1 | G1 |
+| **S8** | the deliverable is a **time-marginal** | Problem P as posed | F3, F5 |
+| **S9** | arithmetic is **exact** | everything, silently | *deliberately unposed* |
+
+S3 deserves emphasis because it is the one whose failure is total rather than partial.
+Reversibility plus locality is what makes `π` interrogable; without it there is no Gibbs
+measure, `Z` is not a partition function, and T1, Theorem 4, §5.1, every certificate and
+every bound in Group D fall together. Everything else in this document degrades; S3 collapses.
+
 ## 2. The problem
 
 > **Problem P.** Given `(Σ, R, θ, β, κ, w)`, a word `c : [N] → Σ`, a schedule, and a
@@ -231,7 +298,7 @@ Three clauses deserve emphasis, because dropping any of them gives a problem tha
 already solved and is not this one.
 
 - **"at each `n`", not "as `t → ∞`".** The limit `p_n(∞) = π_n` is computable in `O(n³)`
-  (§3, G1). Problem P is a transient problem and the equilibrium algorithm does not touch
+  (§3, T1). Problem P is a transient problem and the equilibrium algorithm does not touch
   it.
 - **"with a certificate".** Without this clause, sampling solves P: simulate the
   time-inhomogeneous chain exactly by the standard jump-chain construction and average.
@@ -246,17 +313,17 @@ already solved and is not this one.
 
 ---
 
-## 3. Three gifts
+## 3. Three gifts: T1, T2, T3
 
 A generic finite reversible Markov chain with an exponentially large state space admits
 none of the following. All three are consequences of §1.1–§1.3 and nothing else.
 
-### G1. The normalising constant is polynomial-time
+### T1 (gift). The normalising constant is polynomial-time
 
 `Z_n` is a sum of exponentially many terms and is computable in `O(n³)` time and `O(n²)`
 space, by dynamic programming over intervals: let `Z[i, j]` be the restricted sum over
 configurations of the subword `c(i..j)`, and recurse on the fate of position `i` exactly as
-in §1.2, with face additivity (G2) supplying the weight of the face that closes. The same
+in §1.2, with face additivity (T2) supplying the weight of the face that closes. The same
 recursion with `w ≡ 0` gives the counts of §1.2; the same recursion run outside-in gives
 the marginals `π({i,j} ∈ A)` for all pairs at once.
 
@@ -270,11 +337,11 @@ the dynamics of this model, and the whole method is built on exploiting it:
 Hence every certificate in §4.4 and §5 is ultimately a difference between something
 computed about `p` and something computed exactly about `π`.
 
-### G2. The potential is additive across any arc
+### T2 (gift). The potential is additive across any arc
 
 Stated and proved as Lemma 2 in §4.
 
-### G3. An arc separates the ground set
+### T3 (gift). An arc separates the ground set
 
 Stated and proved as Lemma 1 in §4. This is where non-crossing earns its place: it is
 precisely the condition under which a present arc partitions the *remaining admissible
@@ -464,7 +531,7 @@ the differences.
 **What this means.** Only one region is ever touched by the schedule: the exterior one.
 The instant an arc is anchored, everything inside it is sealed off from the remainder of the
 computation — its generator is a fixed matrix, its evolution is autonomous, and no later
-nucleotide can reach it while the anchor holds. Combined with G1, which gives that region's
+nucleotide can reach it while the anchor holds. Combined with T1, which gives that region's
 *conditional* equilibrium in closed form at `O(|P_a|³)`, this is what makes Group D below a
 question about **deletion** rather than representation, and it is the only question on this
 list that could reduce the live cost rather than merely represent it better.
@@ -492,7 +559,7 @@ because the chain crosses `∂T` constantly and almost always comes straight bac
 reflecting restriction is the statement that those excursions are short, and its price is
 that the rigorous transient bound is gone (see §8, Open Problem 1).
 
-**The certificate.** By G1 both `Z_n` and, for any `T`, the restricted sum
+**The certificate.** By T1 both `Z_n` and, for any `T`, the restricted sum
 `Z_n(T) = Σ_{S ∈ T} e^{−βH(S)}` are computable, the latter directly since `T` is explicit.
 So
 
@@ -526,7 +593,7 @@ Everything in `src/rona/master/` now follows, in the sense that each piece is fo
 of the results above.
 
 1. **Represent the law as a sparse vector over an explicit retained set `T ⊆ S_n`**, with
-   reflecting boundary (Thm 4). Report `ε_eq(T)` from G1.
+   reflecting boundary (Thm 4). Report `ε_eq(T)` from T1.
 2. **Integrate with an L-stable implicit method.** Forced by the eleven orders of magnitude
    in §1.4. Backward Euler with step halving and one Richardson extrapolation; the
    generator restricted to `T` is a weakly diagonally dominant M-matrix up to the leak, so
@@ -588,7 +655,12 @@ which is valid by Lemma 5. Three honest notes:
 
 ## 6. What the restatement is worth, measured
 
-Two claims that the abstract statement makes and the implementation confirms.
+Two claims that the abstract statement makes and the implementation confirms. Every figure
+in this document that is labelled *measured* was produced by the implementation named in §9;
+the ones with a named test (`tests/test_factor.py`, `tests/test_anchored.py`) are checked on
+every run, and the rest come from scripts recorded in this document's commit history. A
+reader without the implementation should treat the measurements as reported evidence, not
+as reproducible from the text.
 
 **Unconditional factorisation fails.** If the method were "find a cut point and split", it
 would need some `m` with `Z_n ≈ Z[1..m] · Z[m+1..n]`. Measured as `1 − Z_L Z_R / Z` over
@@ -640,7 +712,8 @@ These are the questions the restatement makes well-posed. They are stated so tha
 an answer, and grouped by what they are about: **A**, what the reported number means;
 **B**, what the algorithm should store; **C**, how hard the problem intrinsically is; **D**,
 what can be thrown away; **E**, what happens when the potential is itself a state; **F**,
-what the output is and what can be done with it.
+what the output is and what can be done with it; **G**,
+whether any of this structure is forced.
 
 Two of them — A1 and A2 — are not merely open. They are error terms that the engine
 currently does not account for and reports a certificate anyway.
@@ -744,7 +817,7 @@ Three questions, in increasing order of value. (i) Is the decision version NP-ha
 `A ↦ Σ_a |S_n[P_a]|` supermodular — equivalently, does greedy carry a `(1 − 1/e)`
 guarantee? (iii) **Since a nested anchor set induces a forest on intervals, is the optimal
 `A` computable by an interval dynamic program — the same `O(n³)` structure that makes `Z_n`
-easy (G1)?** If (iii) holds, anchor selection stops being a heuristic and becomes exact,
+easy (T1)?** If (iii) holds, anchor selection stops being a heuristic and becomes exact,
 and it is the cheapest of all these problems to attempt: the objective, the constraint and
 the recursion are all already implemented.
 
@@ -785,7 +858,7 @@ about `w` has a twin about `r`.
 
 **C1 (the complexity of Problem P).** Is there an algorithm for P with runtime polynomial
 in `N` and `1/ε`? Note what the answer cannot be. It cannot be blocked by `#P`-hardness of
-counting, because `Z_n` is in `P` (G1). And one adjacent functional is already known hard:
+counting, because `Z_n` is in `P` (T1). And one adjacent functional is already known hard:
 the minimum-barrier problem of B3 is NP-hard on this state space and move set. So the gap
 between the statics and the kinetics is not conjectural *for that functional*. What is open
 is whether it **transfers**: does `ε`-approximating `p_n(t)` at a fixed `t` inherit the
@@ -801,7 +874,7 @@ rather than about its equilibrium shadow.
 ```
 
 As `α_n → ∞` the schedule is adiabatic, `p_n(t_{n+1}) → π_n`, and P collapses to `N`
-applications of G1 — i.e. **into P**. As `α_n → 0` it is a pure quench and the answer is the
+applications of T1 — i.e. **into P**. As `α_n → 0` it is a pure quench and the answer is the
 pushforward of the initial law. Bound `‖p_n(t_{n+1}) − π_n‖₁` as a function of `α_n`, to get
 a computable test for when the expensive computation is unnecessary at all.
 
@@ -819,7 +892,7 @@ enlarged to allow `i < k < j < l`, `owner` is no longer a function, Lemma 1 is f
 the fibre is not a product. Is there a *bounded-crossing* relaxation — allow `q` crossings
 for fixed small `q` — on which a treewidth-`O(q)` analogue of Lemma 1 and Theorem 3 holds?
 This is the mathematical form of the pseudoknot question, and it is plausibly the most
-tractable of the twenty-four — and, by E1(iii), the same
+tractable of the twenty-nine — and, by E1(iii), the same
 problem as the hard case of the coupled model.
 
 ### D. Retirement — what can be deleted
@@ -830,7 +903,7 @@ were derived and measured in the course of writing this document, so it is less 
 the rest and more "half-done".
 
 **D1 (the retirement certificate).** By Corollary 3.1 a sealed region evolves autonomously
-under a fixed `Q^{(a)}` toward its own conditional Gibbs measure `π_a`, which G1 gives in
+under a fixed `Q^{(a)}` toward its own conditional Gibbs measure `π_a`, which T1 gives in
 closed form. So there is a time past which the region's factor may be **replaced by `π_a`
 and removed from the integration entirely**, dropping its term from `Σ_a |T_a|` for the rest
 of the schedule. The bound required is
@@ -851,7 +924,7 @@ Nothing in the neighbouring literature asks this. A stochastic automata network 
 retire a component, because the components *are* the model. FSP truncates a state space but
 never retires a factor. Dynamical low-rank integration has no growing space and no
 closed-form marginal to retire into. The question exists because growth touches exactly one
-region and because `Z` is in `P` conditionally — G1 and Corollary 3.1 together, and nothing
+region and because `Z` is in `P` conditionally — T1 and Corollary 3.1 together, and nothing
 else.
 
 **D2 (a priori cost, which is half solved).** Define `m_n(ε)` as the size of the smallest
@@ -870,7 +943,7 @@ log m_n(ε)   ≤   min_{α ∈ (0,1)}  [  H_α  +  (α / (1−α)) · log(1/ε)
 ```
 
 The derivation is elementary and some form of it is surely known in information theory. The
-point is the conjunction with G1:
+point is the conjunction with T1:
 
 ```
 M_α  =  Σ_k p_k^α  =  Z(αβ) / Z(β)^α
@@ -978,11 +1051,11 @@ because a deterministic schedule is not part of the chain at all. And `μ` depen
 is a feedback loop: the configuration sets the rate at which its own state space grows. No
 framework in §10 has a state space whose growth rate is a function of the state.
 
-**E3 (what replaces G1 without reversibility).** Every certificate in this document is
+**E3 (what replaces T1 without reversibility).** Every certificate in this document is
 ultimately a difference against a `π` that can be interrogated exactly, and `π` is
-interrogable because the chain is reversible and `H` is local (G1). If the occupations'
+interrogable because the chain is reversible and `H` is local (T1). If the occupations'
 rates do not satisfy detailed balance with respect to `H` — if any of them is driven — then
-there is no Gibbs measure, `Z` is not a partition function, and **G1, Theorem 4, §5.1 and
+there is no Gibbs measure, `Z` is not a partition function, and **T1, Theorem 4, §5.1 and
 every number this engine reports collapse together.** So:
 
 > For an irreducible, *irreversible* chain whose generator is local with respect to a laminar
@@ -1005,7 +1078,7 @@ effective face weight
 w_eff(F)  =  −β⁻¹ · log Σ_ξ exp(−β H(F, ξ))
 ```
 
-— itself computable by G1 applied to the occupation space, since occupations on an interval
+— itself computable by T1 applied to the occupation space, since occupations on an interval
 are a laminar family too. Prove the reduction with an error bound in `ε`, in the manner of
 Kurtz-type averaging for continuous-time chains. The value is negative and therefore large:
 it says exactly when E1–E3 can be ignored and the fifteen problems above are the whole story.
@@ -1113,6 +1186,76 @@ law and a different object again. Write their evolution equations and determine 
 certificate program applies to them. The quantity of interest is a property of the ensemble
 of *produced objects*, not of one schedule, and no equation in §1 is about that object.
 
+### G. Is the formulation forced?
+
+Groups A–F take §§1–5 as given and ask what is open *within* it. This group asks whether
+§§1–5 is the right structure at all. It is the group the document most conspicuously
+lacked, because every choice in §1.6's table is a choice and none of them was argued for.
+
+**G1 (which tree decomposition?).** Corollary 1.1 decomposes the state space along the
+**nesting forest**. That is one tree decomposition of the constraint structure; it is not the
+only one, and the alternative is concrete.
+
+A non-crossing matching is a balanced-parenthesis word over `{(, ), ·}`. Unbounded, that
+language is context-free, which is exactly why T1's dynamic program runs over *intervals* and
+costs `O(n³)`. **Bounded**, it is regular: for nesting depth at most `D` the word is
+recognised by an automaton whose state is the stack, so the Gibbs measure is a Markov measure
+on an augmented alphabet and admits an **exact matrix-product representation over positions**,
+with bond dimension bounded a priori by the automaton's state count. Two decompositions of
+one object:
+
+| | decomposition | cost structure | bond/width bound |
+|---|---|---|---|
+| §4 | nesting forest, refined adaptively | `Σ_a |S[P_a]|` | none a priori — measured per instance |
+| G1 | path order over positions, depth `≤ D` | transfer matrix in `n` | a priori, a function of `D` |
+
+The second has an *a priori* width bound where the first has only a measured one; the first
+adapts to the instance where the second is fixed. Nobody has compared them on this problem.
+Open: which dominates where; whether an instance-adaptive choice between them (or a hybrid —
+positions inside regions) beats both; and, the real question, whether the position-order bond
+dimension stays bounded **under the dynamics**, as it provably is at equilibrium. That last is
+B1 asked of a different decomposition, and a positive answer would replace the whole adaptive
+machinery of §5.1 with a fixed representation and an a priori cost.
+
+**G2 (discrete or continuous?).** `S_n` is a finite set and `Q_n` is stiff over eleven orders
+of magnitude and metastable. Is there a continuous relaxation — a polytope of occupancies
+carrying a gradient flow or a Fokker–Planck equation — that is **neither**, and whose
+solution provably tracks `p_n(t)` rather than merely resembling it? The requirement is the
+hard part: a relaxation with no theorem relating it to `p_n(t)` is a different model, not an
+approximation of this one. Two sub-questions worth separating: does the *equilibrium*
+relaxation have a provable relation (likely, by convex duality against `Z`), and does the
+*dynamic* one (unclear, and the interesting case).
+
+**G3 (truncate, or project?).** S6 commits to representing the law as a vector over an
+explicit retained set, controlling error by what the set omits. The other philosophy
+restricts the law to a **manifold** — an exponential family, a fixed-rank tensor set — and
+controls error by the projection residual. These are not variants of one scheme; they fail
+differently and certify differently. Truncation gives a computable bound here *only* because
+of T1. Is there a variational scheme for this problem with a genuine certificate — a
+computable bound on the distance from the manifold to the true solution, not merely on the
+residual? The honest position is that §4's choice was made because the certificate was
+available, not because the representation was better.
+
+**G4 (primal or dual?).** A3 asks for goal-oriented certificates inside the forward scheme.
+The unasked version is whether the problem should be posed in the dual from the start:
+evolve observables backward and never form `p` at all. The adjoint lives on a space of the
+same size, but the *support* of a backward-evolved observable is determined by the observable
+rather than by the dynamics, and may be far smaller — an observable supported on a few faces
+spreads only as far as the move graph carries it in time `t`. **Characterise when the adjoint
+support is smaller than the forward support.** If it usually is, Problem P is posed the wrong
+way round.
+
+**G5 (Markov, or memory?).** Everything above, G1–G4 included, stays inside "a Markov process
+on configurations". The radical alternative is to project onto a small observable space and
+accept a **memory kernel** — Mori–Zwanzig, which is exact in principle and collapses the
+state space to the observables one actually wants. The cost is that the reduced equation is
+non-Markovian and the kernel is as hard as the original problem in general. So: **is the
+memory kernel computable, to any useful order, for a face-additive potential on a laminar
+configuration space?** The structure that makes `Z` tractable might make a low-order kernel
+tractable too. A positive answer would not solve Problems A–F; it would make most of them
+moot, and replace them with the problem of approximating a kernel — which is the sort of
+exchange worth knowing about before committing years to the current formulation.
+
 ### What order to do them in
 
 Twenty-four problems is not a plan. The dependency structure is what matters, and it falls
@@ -1143,6 +1286,13 @@ is the same problem as the coupled model's hard case, so `C3` buys twice.
 a result in its own right. `C2` and `E3` are the two whose answers would reshape the rest —
 `C2` by making most of the list unnecessary, `E3` by removing the foundation it stands on.
 
+**Tier −1 — before committing.** Group `G` sits outside the tiers because it questions the
+formulation the tiers assume. `G1` is cheap to settle and could replace §5.1 wholesale with a
+fixed representation and an a priori cost bound; `G4` asks whether Problem P is posed the
+wrong way round; `G5` asks whether the whole state space is the wrong object. A reader with
+one week should spend it on `G1`, and a reader with one year should settle `G5` before
+spending it on anything else here.
+
 ### Is this list exhaustive?
 
 No, and the way it failed to be is instructive. Groups A–E were all about *computing* `p`
@@ -1153,11 +1303,18 @@ produced five problems in one pass, including the only one (`F3`) that falsifies
 headline claim and the only one (`F1`) that turned out to be measurable on the spot.
 
 The same test should be applied again by someone who did not write this, along axes it does
-not occur to the author to check. Candidates that are deliberately *not* posed here, and
-might deserve to be: the inverse problem of recovering `w` from observations; a scaling
-limit as `n → ∞`; whether a continuous relaxation of `S_n` admits a gradient flow with
-better conditioning than the discrete chain; and anything about computing the object in
-finite-precision arithmetic, which this document treats as exact throughout.
+not occur to the author to check. Asking it a second time — whether the *formulation* rather than the computation is forced —
+produced Group `G`, which absorbed two of the axes the previous draft listed as deliberately
+unposed (the continuous relaxation, now `G2`; the choice of decomposition, now `G1`).
+
+What remains deliberately unposed, and might deserve better: the inverse problem of
+recovering `w` from observations; a scaling limit as `n → ∞` and whether the pair-marginal
+field has one; concentration of `p_n(t)` in the move-graph metric, which would let the
+retained set be a ball and the certificate a tail bound; and anything about finite-precision
+arithmetic, which this document treats as exact throughout (S9). That last is not a
+formality: the rates span eleven orders of magnitude, `ε_eq` is a difference of partition
+functions, and no error analysis in this document distinguishes a mathematical bound from a
+floating-point one.
 
 ## 9. Dictionary
 
@@ -1169,7 +1326,7 @@ finite-precision arithmetic, which this document treats as exact throughout.
 | `Q_n` of §1.4 | `moves.neighbours` + `generator.build_generator` |
 | `ι_n` pushforward | `cotrans.transcribe`, `Anchored.grow` |
 | retained set `T`, reflecting | `fsp.Solver` |
-| `ε_eq(T)` (Thm 4, G1) | `certify.certify` → `certified_outside()` |
+| `ε_eq(T)` (Thm 4, T1) | `certify.certify` → `certified_outside()` |
 | L-stable integration (§5, 2) | `integrate.integrate` |
 | anchor set `A`, regions `P_a` | `factor.Region`, `factor.decompose` |
 | Corollary 1.1 (product) | `factor.restrict` / `factor.rejoin` |
@@ -1198,8 +1355,8 @@ Posed this way, the problem's neighbours are not the RNA folding tools. They are
 - **Finite State Projection** (Munsky & Khammash) for the retained-set-plus-certificate
   shape, and the reflecting variant (Cao, Terebus & Liang) for the boundary choice — with
   the caveat of A1, that the certificate theorem belongs to the absorbing variant.
-- **Junction trees and separator conditioning** (Lauritzen & Spiegelhalter) for G1 and
-  Corollary 1.1. The interval dynamic program of G1 *is* message passing on the nesting
+- **Junction trees and separator conditioning** (Lauritzen & Spiegelhalter) for T1 and
+  Corollary 1.1. The interval dynamic program of T1 *is* message passing on the nesting
   forest; nothing about it is RNA-specific. Lemmas 1 and 2 are the standard non-crossing
   recursion and loop decomposition and are not new in any sense.
 - **Tensor-train / QTT solvers for the chemical master equation** (Dolgov, Khoromskij,
@@ -1226,7 +1383,7 @@ plausibly new is narrower, and worth stating in exactly the words it deserves:
 > from the state space's own combinatorics** (Lemma 1), they **change while the computation
 > runs** (promotion, demotion, and the schedule's growth), and the price of treating them as
 > independent is **computed exactly rather than bounded** (§5.1), against a partition
-> function that is in `P` (G1).
+> function that is in `P` (T1).
 
 So the contribution, if there is one, is not Theorem 3 but the *adaptivity plus the exact
 price*: a Kronecker decomposition that is a function of the current law rather than of the
@@ -1268,8 +1425,56 @@ observation, that a state-dependent growth intensity makes `p_n` a conditional l
 breaks the pushforward identity of §1.5, is a defect in the standard setup that nobody has
 had to confront because nobody has written the joint chain down.
 
-And the twenty-four problems of §8 are, as far as this document is concerned, the more useful
+And the twenty-nine problems of §8 are, as far as this document is concerned, the more useful
 output. Two of them (A1, A2) are defects in what is currently reported. One of them (B2iii)
 is a concrete algorithm that may already be within reach of the code that exists. One of
 them (C2) would, if answered, make most of the rest unnecessary. None of them mentions a
 molecule.
+
+---
+
+## 11. Notation
+
+Everything used above, in order of introduction. Objects defined once and used once are
+omitted.
+
+| symbol | meaning | §|
+|---|---|---|
+| `Σ`, `R`, `θ` | alphabet; symmetric compatibility relation; minimum gap | 1 |
+| `β`, `κ` | inverse temperature; rate scale | 1 |
+| `w`, `H` | face weight; the potential, `H = Σ_faces w` | 1.3 |
+| `c`, `[n]` | the word `c : [N] → Σ`; positions `{1,…,n}` | 1.1 |
+| `E_n`, `S_n` | admissible elements; non-crossing partial matchings of `[n]` | 1.1 |
+| `A`, `S` | a configuration; also an anchor set where both appear | 1.1, 4 |
+| `owner`, `F_a(A)` | innermost containing arc; the face it defines | 1.3 |
+| `π`, `Z_n` | Gibbs measure; its normaliser, computable in `O(n³)` | 1.3, T1 |
+| `Q_n`, `r` | generator; rate function with `r(Δ)/r(−Δ) = e^{−βΔ}` | 1.4 |
+| `ι_n`, `t_n` | inclusion `S_n ↪ S_{n+1}`; schedule times | 1.5 |
+| `p_n(t)`, `p̂_n` | the law at length `n`; the computed approximation | 1.5, 2 |
+| `Φ_A` | the fibre `{S : A ⊆ S}` | 4 |
+| `P_a`, `k` | region owned by `a`; number of regions, `|A| + 1` | 4 |
+| `Q^(a)`, `⊕` | per-region generator; Kronecker sum | Thm 3 |
+| `T`, `Q^T` | retained set; its reflecting restriction | Thm 4 |
+| `ε_eq(T)` | `1 − Z_n(T)/Z_n`, the computed stationary certificate | Thm 4 |
+| `slack` | accumulated measured cost of promotions | 5.1 |
+| `conditioned`, `factorised` | the two exactly-computed prices of a promotion | 5.1 |
+| `Φ(p)`, `η_a` | escape flux off a fibre; a region's retirement bound | A2, D1 |
+| `Γ(A)` | the gain `∏_a|S[P_a]| / Σ_a|S[P_a]|` of an anchor set | B2 |
+| `B(A)` | barrier functional; min over paths of max potential | B3 |
+| `m_n(ε)`, `M_α`, `H_α` | minimum support for `ε`; `Σ p^α = Z(αβ)/Z(β)^α`; Rényi entropy | D2 |
+| `W(c)` | maximum live cost over a schedule — a candidate width | D3 |
+| `λ₂`, `α_n` | spectral gap of `Q_n`; adiabaticity `(t_{n+1}−t_n)·λ₂` | C2 |
+| `𝒫` | a partition of `S_n` that is Markov to within `ε` | C2 |
+| `ξ`, `μ` | occupations; growth intensity `μ(A, ξ, n)` | E |
+| `w_eff` | averaged face weight under fast coupling | E4 |
+| `d(n,m)` | damping of the propagator on mass-zero signed measures | F1 |
+| `O` | observation operator | F4 |
+| `D` | maximum nesting depth | G1 |
+| `S1`–`S9` | the standing assumptions | 1.6 |
+
+Problems are cited as `A1`–`A5`, `B1`–`B3`, `C0`–`C3`, `D1`–`D3`, `E1`–`E4`, `F1`–`F5`,
+`G1`–`G5`. Results are `Lemma 1`, `Lemma 2`, `Theorem 3`, `Corollary 3.1`, `Theorem 4`,
+`Lemma 5` and `Corollary 1.1`. The three structural facts of §3 are `T1` (the normalising
+constant is polynomial-time), `T2` (the potential is additive across an arc) and `T3` (an
+arc separates the ground set) — lettered `T` for tractability, so that they do not collide
+with the problems of Group `G`.
