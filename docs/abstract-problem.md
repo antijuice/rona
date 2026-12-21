@@ -202,7 +202,11 @@ process is the time-inhomogeneous Markov chain that runs `Q_n` on `S_n` during
 p_{n+1}(t_{n+1})  =  (ι_n)_* p_n(t_{n+1}⁻)
 ```
 
-The pushforward is exact and lossless — it is an injection, so no mass is merged. All the
+The pushforward is exact and lossless — it is an injection, so no mass is merged. **This
+depends on the schedule being exogenous and deterministic**, which is assumed here and
+questioned in E2: if the growth times are random with an intensity that depends on the
+configuration, then `n` is correlated with `A`, "the law at length `n`" is a *conditional*
+law, and the identity above acquires a size-biasing correction. All the
 irreversibility of the schedule is in the fact that `S_n` is small when the chain is in it:
 the law at `t_{n+1}` is supported on a set of measure-zero relative to `S_{n+1}`, and the
 subsequent evolution has to carry it out into the larger space. This is the entire reason
@@ -635,7 +639,7 @@ statement about such separators.
 These are the questions the restatement makes well-posed. They are stated so that each has
 an answer, and grouped by what they are about: **A**, what the reported number means;
 **B**, what the algorithm should store; **C**, how hard the problem intrinsically is; **D**,
-what can be thrown away.
+what can be thrown away; **E**, what happens when the potential is itself a state.
 
 Two of them — A1 and A2 — are not merely open. They are error terms that the engine
 currently does not account for and reports a certificate anyway.
@@ -814,7 +818,8 @@ enlarged to allow `i < k < j < l`, `owner` is no longer a function, Lemma 1 is f
 the fibre is not a product. Is there a *bounded-crossing* relaxation — allow `q` crossings
 for fixed small `q` — on which a treewidth-`O(q)` analogue of Lemma 1 and Theorem 3 holds?
 This is the mathematical form of the pseudoknot question, and it is plausibly the most
-tractable of the fifteen.
+tractable of the nineteen — and, by E1(iii), the same
+problem as the hard case of the coupled model.
 
 ### D. Retirement — what can be deleted
 
@@ -911,6 +916,101 @@ instance of §7 on which the method bought nothing would, on this account, be on
 `W`, and the prediction is checkable against it. This is the problem that would tie §7's
 failure mode to a computable number, and it is the natural capstone of the list.
 
+### E. Coupling — when the potential is itself a state
+
+Everything above assumes `w` is a fixed function of a face's combinatorial data. Drop that.
+Suppose the growing object is accompanied by **occupations**: a second ground set whose
+elements are intervals `[u,v] ⊆ [n]`, each carrying a type from a finite set, appearing and
+disappearing with their own rates, and modifying `w` on the faces they meet. A joint state
+is `(A, ξ)` with `A ∈ S_n` a configuration and `ξ` a set of pairwise-disjoint occupations,
+and the potential becomes `H(A, ξ)`. Note that the growth front itself is an occupation —
+the mechanism that produces positions is an interval sitting at the right end — so this is
+not an optional extension, it is the model with one of its own assumptions taken seriously.
+
+This group is the frontier. Its problems are harder than A–D, and E2 and E3 have **no clear
+solution path at all**, which is the honest reason to write them down.
+
+**E1 (the laminar generalisation — mostly a theorem, with a sharp open part).** Call a family
+of intervals *laminar* if any two are nested or disjoint. The right abstraction is not
+"non-crossing matching plus occupations" but a single **laminar family of intervals of two
+kinds**: *arcs*, which consume their two endpoints and leave the interior free, and *blocks*,
+which consume a whole interval. Lemma 1's proof used only that "contains" is a forest order
+with `owner` a total function, which is exactly laminarity; Lemma 2's used only that each
+face belongs to one element of that forest. So:
+
+> Lemmas 1 and 2 and Theorem 3 generalise verbatim to a laminar family of arcs and blocks,
+> provided `H` is additive over the faces of that family.
+
+The consequence is the opposite of what one would expect, and worth stating plainly:
+
+> **A strong coupling is not an obstruction to the method. It is a better separator.** An
+> arc consumes two positions; a block consumes an interval. A block that is near-certain is
+> therefore a *cheaper* anchor than any arc, splitting the problem at a lower conditioning
+> cost. In this formulation the couplings are the thing the method wants.
+
+Three things are genuinely open. (i) Face additivity across a block: if a block *modifies*
+the weight of a face it overlaps rather than consuming it, additivity fails, and the question
+is which modification rules preserve Lemma 2. (ii) Whether a block's dynamics can preserve
+laminarity: a block created at the growth front and then persisting can come to straddle an
+existing anchor, which destroys the forest order. Is there a block dynamics under which
+laminarity holds almost surely; and if not, can the method condition on the laminar event
+with a certificate? (iii) The non-laminar case is **exactly C3**: a coupling that contacts
+two distant intervals is a crossing. So the extended model's hard case and the pseudoknot
+hard case are one case, which is a reason to attack C3 first.
+
+**E2 (the endogenous schedule).** Let `N_t` count positions and let its intensity be
+`μ(A_t, ξ_t, N_t)` — the growth rate depends on what has formed. Then §1.5 is wrong as
+stated. Define `p_n(t) = Law(A_t ∣ N_t = n)`. Conditioning on `N_t = n` is informative about
+`A_t`, so the inclusion no longer carries the law:
+
+```
+p_{n+1}(t⁺)  ≠  (ι_n)_* p_n(t⁻)        in general
+```
+
+and the correction is a size-biasing by `μ`. Write the correct evolution equation for the
+conditional law, and determine whether the certificate program survives it. This is
+foundational, not a refinement: Problem P is posed in terms of `p_n`, and if `p_n` is a
+conditional law then the quantity being certified is not the one §4 certifies. Two further
+consequences. The joint process `(A, ξ, N)` is **irreversible by construction** — `N` only
+increases — so the whole of §4.4 loses its hypothesis; in the present model this is hidden
+because a deterministic schedule is not part of the chain at all. And `μ` depending on `A`
+is a feedback loop: the configuration sets the rate at which its own state space grows. No
+framework in §10 has a state space whose growth rate is a function of the state.
+
+**E3 (what replaces G1 without reversibility).** Every certificate in this document is
+ultimately a difference against a `π` that can be interrogated exactly, and `π` is
+interrogable because the chain is reversible and `H` is local (G1). If the occupations'
+rates do not satisfy detailed balance with respect to `H` — if any of them is driven — then
+there is no Gibbs measure, `Z` is not a partition function, and **G1, Theorem 4, §5.1 and
+every number this engine reports collapse together.** So:
+
+> For an irreducible, *irreversible* chain whose generator is local with respect to a laminar
+> family, does the stationary measure admit an exact representation of polynomial size?
+
+The Markov chain tree theorem writes it as a sum over spanning arborescences — exponentially
+many, with no dynamic program in general. The precedent for a positive answer is the matrix
+product ansatz, which gives exact stationary measures for driven one-dimensional lattice
+models as products of matrix strings. There is, as far as a first search shows, **no general
+criterion for when a local irreversible chain admits one**, and finding one for laminar
+configuration spaces would be the deepest result on this list. It is also the one with no
+visible line of attack.
+
+**E4 (the fast-coupling reduction — the tractable one).** Suppose the occupations equilibrate
+fast relative to both folding and growth, with scale separation `ε = (occupation timescale) /
+(folding timescale)`. Averaging should collapse the joint model to §1 exactly, with an
+effective face weight
+
+```
+w_eff(F)  =  −β⁻¹ · log Σ_ξ exp(−β H(F, ξ))
+```
+
+— itself computable by G1 applied to the occupation space, since occupations on an interval
+are a laminar family too. Prove the reduction with an error bound in `ε`, in the manner of
+Kurtz-type averaging for continuous-time chains. The value is negative and therefore large:
+it says exactly when E1–E3 can be ignored and the fifteen problems above are the whole story.
+This is the companion to C2, it has a clear solution path, and it should be done first in
+this group precisely because it might make the rest unnecessary.
+
 ### Which of these to do first
 
 By expected value per unit of work, and on the evidence above: **A2** (an unaccounted error
@@ -920,7 +1020,9 @@ interval DP for anchor selection, reusing the recursion that is already written)
 objective and needs only that the evaluator accept a scaled potential), then **A4** (a few
 numerical experiments would reveal whether `ε = 10⁻³` is meaningful at all), then **A3**
 (changes the algorithm, largest potential speedup). **D1** is the one with the largest
-payoff — it is the only item that deletes work rather than representing it better. **A1** is
+payoff — it is the only item that deletes work rather than representing it better — and
+**E4** should precede the rest of Group E, since a positive answer there confines the
+coupled model to a regime the existing machinery already covers. **A1** is
 the one that most needs an answer and the one least likely to yield.
 
 ## 9. Dictionary
@@ -994,11 +1096,45 @@ plausibly new is narrower, and worth stating in exactly the words it deserves:
 
 So the contribution, if there is one, is not Theorem 3 but the *adaptivity plus the exact
 price*: a Kronecker decomposition that is a function of the current law rather than of the
-model, with a measured defect. Whether an adaptive-decomposition variant already exists in
-the SAN or Kronecker-descriptor literature has **not** been checked and is the first thing a
-serious claim of novelty would have to rule out.
+model, with a measured defect.
 
-And the fifteen problems of §8 are, as far as this document is concerned, the more useful
+That claim has now had one search rather than none, and it survived it. The closest hit is
+[simultaneous state-time tensor approximation of the CME](https://arxiv.org/pdf/1311.3143),
+which does build its tensor manifold adaptively "without prior knowledge of the system" —
+but in a tensor-train format, with the mode structure fixed by the species list rather than
+discovered from the state space, and with no state-dependent decomposition. Nothing turned
+up for a Kronecker decomposition whose factor structure is chosen at runtime from the current
+law. **One empty search is not a proof of novelty**, and the terminology in this area is
+fragmented enough ("Kronecker descriptor", "stochastic automata network", "hierarchical
+Markovian descriptor") that a real claim needs a proper review.
+
+### What the coupled model of Group E would be entering
+
+Group E was prompted by an observation from outside this document: that during production
+the couplings along the growing object shift the potential itself. Mathematically that is
+the move from a fixed `w` to a joint chain on configurations *and* occupations, and it is
+worth recording what a first search says about that joint object.
+
+Transient ensemble methods for growing configuration spaces are an active and unsettled area
+— a [2025 review](https://pmc.ncbi.nlm.nih.gov/articles/PMC12212151/) surveys the heuristics
+and the multiscale reductions, and 2025 contributions include a
+[coarse-grained continuous-time Markov simulation over a structure ensemble](https://academic.oup.com/nargab/article/7/4/lqaf160/8332369)
+and a helix-level rate model that already admits coupling strength, growth speed and
+pausing as parameters. So the *ingredients* of E1 are being modelled.
+
+What does not appear to have been formulated is the **joint state space**. The state-space
+machinery for coupled translocating agents exists but carries no configuration variable
+([Li & Chou](https://ar5iv.labs.arxiv.org/html/2207.04568)); the models that couple pausing
+to structure take the structure from an external simulator rather than evolving both in one
+chain; and a review in this area states outright that a quantitative treatment of the
+coupled problem "requires a detailed kinetic description … a rather complex problem which,
+to our knowledge, has not yet been" carried out. If that is still true, then E1 and E2 are
+not refinements of a known formulation — there is no known formulation — and E2's specific
+observation, that a state-dependent growth intensity makes `p_n` a conditional law and
+breaks the pushforward identity of §1.5, is a defect in the standard setup that nobody has
+had to confront because nobody has written the joint chain down.
+
+And the nineteen problems of §8 are, as far as this document is concerned, the more useful
 output. Two of them (A1, A2) are defects in what is currently reported. One of them (B2iii)
 is a concrete algorithm that may already be within reach of the code that exists. One of
 them (C2) would, if answered, make most of the rest unnecessary. None of them mentions a
