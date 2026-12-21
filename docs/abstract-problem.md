@@ -639,7 +639,8 @@ statement about such separators.
 These are the questions the restatement makes well-posed. They are stated so that each has
 an answer, and grouped by what they are about: **A**, what the reported number means;
 **B**, what the algorithm should store; **C**, how hard the problem intrinsically is; **D**,
-what can be thrown away; **E**, what happens when the potential is itself a state.
+what can be thrown away; **E**, what happens when the potential is itself a state; **F**,
+what the output is and what can be done with it.
 
 Two of them — A1 and A2 — are not merely open. They are error terms that the engine
 currently does not account for and reports a certificate anyway.
@@ -818,7 +819,7 @@ enlarged to allow `i < k < j < l`, `owner` is no longer a function, Lemma 1 is f
 the fibre is not a product. Is there a *bounded-crossing* relaxation — allow `q` crossings
 for fixed small `q` — on which a treewidth-`O(q)` analogue of Lemma 1 and Theorem 3 holds?
 This is the mathematical form of the pseudoknot question, and it is plausibly the most
-tractable of the nineteen — and, by E1(iii), the same
+tractable of the twenty-four — and, by E1(iii), the same
 problem as the hard case of the coupled model.
 
 ### D. Retirement — what can be deleted
@@ -1011,19 +1012,152 @@ it says exactly when E1–E3 can be ignored and the fifteen problems above are t
 This is the companion to C2, it has a clear solution path, and it should be done first in
 this group precisely because it might make the rest unnecessary.
 
-### Which of these to do first
+### F. The deliverable — what the output is, and what can be done with it
 
-By expected value per unit of work, and on the evidence above: **A2** (an unaccounted error
-term that the existing data structures can already measure), then **B2(iii)** (an exact
-interval DP for anchor selection, reusing the recursion that is already written), then
-**D2(ii)** (the per-region bound, which would replace B2's greedy rule with a computable
-objective and needs only that the evaluator accept a scaled potential), then **A4** (a few
-numerical experiments would reveal whether `ε = 10⁻³` is meaningful at all), then **A3**
-(changes the algorithm, largest potential speedup). **D1** is the one with the largest
-payoff — it is the only item that deletes work rather than representing it better — and
-**E4** should precede the rest of Group E, since a positive answer there confines the
-coupled model to a regime the existing machinery already covers. **A1** is
-the one that most needs an answer and the one least likely to yield.
+Groups A–E are all about *computing* `p_n(t)` cheaply and certifying it. None of them asks
+what `p_n(t)` is **for**. That is a whole axis the list was missing, and it is where the
+claim "a dense representation rather than a pile of samples" is actually won or lost.
+
+**F1 (does error accumulate across the schedule? — measured, and the news is good).** The
+reported certificate is `slack + Σ_a ε_eq(T_a)` with the truncation term recomputed fresh at
+the current length: nothing carries forward the fact that the law *arrived* already carrying
+error from earlier truncations. (The per-step integration error is likewise stored on the
+solver and never added to anything.) A stochastic semigroup is an `L¹` contraction, so
+earlier errors cannot grow and `Σ_n ε_n` is a valid bound — but at `ε = 10⁻³` over a few
+hundred steps that bound is `≈ 0.5`, i.e. vacuous. If it were tight, every cost figure in
+§6 and D2 would be low by an order of magnitude.
+
+It is not tight. Measured on a 39-position word, 58 integration steps, each tolerance run
+against a tighter reference:
+
+| per-step tolerance | states | certificate | `L¹` vs reference | `L¹ / ε` | `L¹ / (Nε)` |
+|---|---|---|---|---|---|
+| 10⁻² | 100 | 4.2 × 10⁻³ | 2.84 × 10⁻² | **2.84** | 0.049 |
+| 10⁻³ | 684 | 4.9 × 10⁻⁴ | 2.58 × 10⁻³ | **2.58** | 0.045 |
+| 10⁻⁴ | 2,085 | 1.6 × 10⁻⁴ | 2.65 × 10⁻⁴ | **2.65** | 0.046 |
+
+`L¹/ε` is flat at about `2.7` over three decades, against `N = 58`. So the schedule **damps**
+earlier errors rather than accumulating them, and the current reporting is right up to a
+small constant. (A fourth run at `10⁻⁵` is omitted as uninformative: it and the reference
+both stall at a certificate of `1.6 × 10⁻⁴`, so the reference is not in fact tighter than the
+run it would be judging.)
+
+The problem is therefore to *prove* it, and to find where it fails. Define the damping
+
+```
+d(n, m)  =  ‖ propagator from length n to length m, restricted to
+             signed measures of total mass zero ‖₁
+```
+
+so the true bound is `Σ_n ε_n · d(n, N)`. Bound `d` computably. And note the mechanism:
+damping *is* mixing, so the measurement above was taken on an instance that mixes — two
+clean hairpins. The prediction this makes is sharp and falsifiable: **on a metastable
+instance the constant should degrade toward `N`**, because an error deposited inside a trap
+is not forgotten. Which is to say the error model is expected to be worst exactly where the
+method is already weakest (§7). Testing that is cheap and has not been done.
+
+**F2 (query complexity — what can actually be read out).** A representation that is cheap to
+*maintain* and expensive to *interrogate* is not an ensemble, it is a compressed state. From
+the `⊗`-representation:
+
+| query | cost |
+|---|---|
+| any single marginal | `O(Σ_a |T_a|)` |
+| probability of one named configuration | `O(k)`, one factor each |
+| expectation of a face-additive functional | `O(Σ_a |T_a|)`, by Lemma 2 |
+| the `k` most probable configurations | maximisation over a product |
+| basin occupancies | the descent map does **not** factorise |
+
+The last two are the trouble. Top-`k` is easy for a rank-one product and is the hard
+direction of tensor optimisation for a signed rank-`ρ` one (A5, B1). Basins are worse: the
+steepest-descent map is defined by the global move graph, so a partition into basins
+respects the region decomposition not at all — meaning the one output that actually gets
+rendered has to be computed by expanding the product. **Characterise the functionals of
+`p_n` computable in time polynomial in `Σ_a |T_a|` rather than `∏_a |T_a|`.** Until that
+class is known, the representation's advantage is real for marginals and unproven for
+everything else.
+
+**F3 (path functionals — the structural concession).** This one is not a gap in the method,
+it is a limit of the formulation, and stating it plainly is more useful than working around
+it. A trajectory sampler returns path-space quantities for free: first-passage times,
+occupation times, the probability of ever visiting a set, the joint law of two event times.
+A master-equation solver returns time-marginals and nothing else, and `{p_n(t) : all t}` does
+**not** determine the path measure.
+
+> On marginals the dense representation strictly dominates sampling — exact numbers with
+> bounds instead of confidence intervals, and it sees mass on configurations no trajectory
+> ever visited. On path functionals it currently returns **nothing**, where sampling returns
+> everything. So "it replaces sampling" is false as stated. It replaces sampling *for
+> marginals*.
+
+Some path functionals reduce to marginals of an augmented chain — first passage to a set by
+making it absorbing, occupation time by adjoining a clock. Both enlarge the state space, and
+the question is which augmentations preserve Lemmas 1–2 and Theorem 3. A set defined by a
+*face-local* predicate should survive; one defined globally should not. **Characterise the
+path functionals computable within this framework, with certificates.** This is the problem
+that would make the headline claim true rather than nearly true.
+
+**F4 (identifiability — the mathematical form of "how would we know").** Every certificate
+here bounds `‖p̂ − p‖₁` where `p` solves the model's own equation. Nothing asks whether `p`
+is determined by anything observable. Let `O` be a linear observation operator — a coarse,
+noisy, low-dimensional readout. Characterise the fibre `O⁻¹(Op)`: what is *not* determined.
+Dually, choose `O` from an admissible family to minimise that fibre's diameter. Without
+this, the extra detail that distinguishes a dense representation from a coarse one is
+unfalsifiable: the disagreement in §6 was settled only because an exact *equilibrium* referee
+happened to exist, and for the transient law no referee exists at all.
+
+**F5 (the object actually wanted).** If the schedule is endogenous (E2), the deliverable is
+not `p_N(t)` for one realisation of the growth process but an average over it — `E[p_{N_t}]`,
+or the law of the configuration at the moment production stops, which is a stopped-process
+law and a different object again. Write their evolution equations and determine whether the
+certificate program applies to them. The quantity of interest is a property of the ensemble
+of *produced objects*, not of one schedule, and no equation in §1 is about that object.
+
+### What order to do them in
+
+Twenty-four problems is not a plan. The dependency structure is what matters, and it falls
+into tiers: nothing in a later tier is worth much until the earlier ones hold.
+
+**Tier 0 — soundness.** `A1`, `A2`, `F1`. Until these, no number this engine reports is an
+error bound on the thing it claims to bound. `F1` now has evidence in its favour and needs a
+proof and a stress test; `A2` looks closable with the data structures that exist; `A1` is the
+one that most needs an answer and is least likely to yield, and **a negative answer there
+forces a different boundary or a different certificate**, which would redirect everything
+else. This tier is not optional: a dense representation whose error bar is a heuristic is a
+dense representation with no advantage over a sample mean.
+
+**Tier 1 — cost.** `D1` (retirement), `B2(iii)`/`D2(ii)` (exact separator selection from a
+computable objective), `A3` (goal-oriented certificates). These decide whether the method
+reaches interesting sizes at all. `D1` is the only item that deletes work; `A3` is the only
+one that could change the algorithm's asymptotics rather than its constants.
+
+**Tier 2 — usability.** `F2`, `F3`. These decide whether the output is an *ensemble* or
+merely a compressed state that is cheap to hold. `F3` in particular is what the headline
+claim rests on, and it is currently false as stated.
+
+**Tier 3 — the model.** `E4` first, because a positive answer confines the coupled model to a
+regime the existing machinery already covers; then `E1`, then `C3` — and `E1(iii)` says `C3`
+is the same problem as the coupled model's hard case, so `C3` buys twice.
+
+**Tier 4 — open-ended.** `C1`, `C2`, `E2`, `E3`, `F4`, `F5`, `A5`, `B1`, `C0`. Each would be
+a result in its own right. `C2` and `E3` are the two whose answers would reshape the rest —
+`C2` by making most of the list unnecessary, `E3` by removing the foundation it stands on.
+
+### Is this list exhaustive?
+
+No, and the way it failed to be is instructive. Groups A–E were all about *computing* `p`
+and *certifying* it; not one of them asked what `p` is for, which is why Group F had to be
+added by auditing the **deliverable** rather than the computation — asking what a finished
+system would hand someone, and what must be true for that to be usable. That question
+produced five problems in one pass, including the only one (`F3`) that falsifies the
+headline claim and the only one (`F1`) that turned out to be measurable on the spot.
+
+The same test should be applied again by someone who did not write this, along axes it does
+not occur to the author to check. Candidates that are deliberately *not* posed here, and
+might deserve to be: the inverse problem of recovering `w` from observations; a scaling
+limit as `n → ∞`; whether a continuous relaxation of `S_n` admits a gradient flow with
+better conditioning than the discrete chain; and anything about computing the object in
+finite-precision arithmetic, which this document treats as exact throughout.
 
 ## 9. Dictionary
 
@@ -1134,7 +1268,7 @@ observation, that a state-dependent growth intensity makes `p_n` a conditional l
 breaks the pushforward identity of §1.5, is a defect in the standard setup that nobody has
 had to confront because nobody has written the joint chain down.
 
-And the nineteen problems of §8 are, as far as this document is concerned, the more useful
+And the twenty-four problems of §8 are, as far as this document is concerned, the more useful
 output. Two of them (A1, A2) are defects in what is currently reported. One of them (B2iii)
 is a concrete algorithm that may already be within reach of the code that exists. One of
 them (C2) would, if answered, make most of the rest unnecessary. None of them mentions a
