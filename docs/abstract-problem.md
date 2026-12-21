@@ -24,10 +24,11 @@ That distinction matters for three reasons.
    fail (an AU-rich 316-nt sequence on which the factorised representation bought nothing).
    A biology-level description could not have predicted that; the abstract one does.
 3. **It separates the solved from the unsolved.** Three of the facts the engine relies on
-   are theorems, provable in a paragraph each. One of the facts it relies on is *not* a
-   theorem, is reported as a certificate anyway, and is the honest soft spot of the whole
-   program. Restating things abstractly is what makes that visible, and §8 poses it as a
-   question with a yes/no answer.
+   are theorems, provable in a paragraph each — and, as §10 records, none of the three is
+   new. Two of the facts it relies on are *not* theorems, are folded into a reported
+   certificate anyway, and are the honest soft spots of the whole program. Restating things
+   abstractly is what makes those visible; §8 poses them, and ten further questions, so that
+   each has an answer.
 
 The sharpest thing the restatement buys is this one line, which is §3 and §8 compressed:
 
@@ -420,7 +421,11 @@ tensor factors. ∎
 `< 10⁻⁶` end to end over a full schedule (`tests/test_factor.py`).
 
 **This is the mathematical content of the whole program**, and it is worth saying in
-words. A tree decomposition of a constraint system is classically a statement about a
+words — while noting at once, per §10, that as *mathematics* it is forty years old: it is
+the local term of a stochastic automata network, where a system of non-interacting
+components has a generator equal to the Kronecker sum of theirs. What is not standard is
+that here nobody declares the components. The content below is therefore the *observation*
+that this state space has that structure, not the structure itself. A tree decomposition of a constraint system is classically a statement about a
 *measure*: conditioning on a separator makes the parts independent. Theorem 3 says that
 here it is also a statement about the *generator*: conditioning on a separator makes the
 semigroup a tensor product. The graphical-model structure is inherited by the dynamics and
@@ -602,11 +607,17 @@ statement about such separators.
 ## 8. Open problems
 
 These are the questions the restatement makes well-posed. They are stated so that each has
-an answer.
+an answer, and grouped by what they are about: **A**, what the reported number means;
+**B**, what the algorithm should store; **C**, how hard the problem intrinsically is.
 
-**Open Problem 1 (the transient certificate).** Let `Q` be reversible w.r.t. `π` on a
-finite `Ω`, let `T ⊆ Ω` with `π(Ω ∖ T) = δ`, let `p(0)` be supported in `T`, and set
-`p(t) = e^{tQ}p(0)`, `p^T(t) = e^{tQ^T}p(0)` for the reflecting restriction. Bound
+Two of them — A1 and A2 — are not merely open. They are error terms that the engine
+currently does not account for and reports a certificate anyway.
+
+### A. Certification — what the number means
+
+**A1 (the transient certificate).** Let `Q` be reversible w.r.t. `π` on a finite `Ω`, let
+`T ⊆ Ω` with `π(Ω ∖ T) = δ`, let `p(0)` be supported in `T`, and set `p(t) = e^{tQ}p(0)`,
+`p^T(t) = e^{tQ^T}p(0)` for the reflecting restriction. Bound
 
 ```
 sup_{t ≤ τ} ‖ p(t) − p^T(t) ‖₁
@@ -615,49 +626,177 @@ sup_{t ≤ τ} ‖ p(t) − p^T(t) ‖₁
 in terms of `δ`, the spectral gap of `Q`, and the relaxation time of `Q` conditioned to
 `Ω ∖ T` — *or* exhibit a family showing no such bound exists.
 
-This is **the** gap. `ε_eq(T)` from Theorem 4 bounds the `t → ∞` error and is reported as
-though it bounded the error at `t`. The known transient bound (absorbing FSP) is rigorous,
-applies to a different operator, scales with `t` and with the largest rate, and is therefore
-vacuous here. Note that the quantity being bounded is *not* small merely because `δ` is:
-the evidence that `p^T` tracks `p` is that excursions outside `T` return fast, which is a
-statement about the conditioned chain, so the conditioned relaxation time has to appear.
-Until this is settled, every number this engine reports as a certificate is a certificate of
-the stationary error and a well-tested heuristic for the transient one, and the
-documentation should say so in those words.
+`ε_eq(T)` from Theorem 4 bounds the `t → ∞` error and is reported as though it bounded the
+error at `t`. The known transient bound (absorbing FSP) is rigorous, applies to a different
+operator, scales with `t` and with the largest rate, and is therefore vacuous here. Note
+that the quantity being bounded is *not* small merely because `δ` is: the evidence that
+`p^T` tracks `p` is that excursions outside `T` return fast, which is a statement about the
+conditioned chain, so the conditioned relaxation time has to appear. Until this is settled,
+every number this engine reports as a certificate is a certificate of the stationary error
+and a well-tested heuristic for the transient one.
 
-**Open Problem 2 (rank across a separator event).** Theorem 3 holds on a fixed fibre. The
-schedule and the dynamics both destroy fibres: an anchor's arc can break, merging two
-regions. Starting from a rank-one law on `Φ_A`, what is the rank of the law on `Φ_{A'}`
-after a merge, as a function of elapsed time? A bound of the form "rank `≤ ρ(βΔ)`
-independent of region size" would turn the adaptive heuristic of §5.1 into an algorithm
-with a complexity statement. Empirically the engine never carries rank above one and pays
-the measured defect instead, which is why it degrades gracefully rather than failing.
+**A2 (the frozen-separator defect).** Write `Q_n = Q_n^A + Q_n^∂`, where `Q_n^∂` carries
+exactly the moves that delete an arc of the anchor set. Theorem 3 factorises `Q_n^A`.
+Between reviews the integrator advances `exp(dt·Q_n^A)` and `Q_n^∂` is **not integrated at
+all** — not split, not approximated, omitted. So the defect is first order in `dt`, not the
+`O(dt²‖[·,·]‖)` of a Lie–Trotter splitting:
 
-**Open Problem 3 (the honest complexity question).** Is there an algorithm for Problem P
-with runtime polynomial in `N` and `1/ε`? Note what the answer cannot be. It cannot be
-blocked by `#P`-hardness of counting, because `Z_n` is in `P` (G1). It cannot be blocked by
-slow mixing *per se*, because P does not ask for the mixing limit. The obstruction, if
-there is one, is that the *support* of `p_n(t)` — a transient object — may require
-exponentially many elements to describe to accuracy `ε` even though `π_n` does not. Making
-that precise, e.g. by exhibiting `(w, c)` for which every `ε`-accurate representation at
-some `t` has exponential description length, would be the first genuine lower bound in this
-area.
+```
+‖ e^{dt·Q_n} p  −  e^{dt·Q_n^A} p ‖₁   =   dt · Φ(p)  +  O(dt²),
+Φ(p)  =  Σ_{S ∈ Φ_A} p(S) · Σ_{e ∈ A} r(H(S ∖ e) − H(S))
+```
 
-**Open Problem 4 (does the certificate survive higher rank?).** Lemma 5 gives additivity of
-`L¹` errors across a *product*. For a rank-`ρ` representation `Σ_{i≤ρ} λ_i ⊗_a p_a^{(i)}`,
-the analogous statement carries `Σ_i |λ_i|`, which is not `1` when the `λ_i` are signed —
-as they are after any orthogonalisation. Whether a numerically usable certificate exists for
-signed low-rank representations is open, and determines whether Open Problem 2's answer
-could ever be used.
+The `conditioned` term of §5.1 is measured **once, at promotion**, and bounds mass off the
+fibre at that instant; nothing accounts for mass that should flow off the fibre during the
+interval. Demotion is an equilibrium test, so it is a guard, not an accounting.
 
-**Open Problem 5 (beyond non-crossing).** Everything in §4 rests on non-crossing. If the
-state space is enlarged to allow `i < k < j < l`, `owner` is no longer a function, Lemma 1
-is false, and the fibre is not a product. Is there a *bounded-crossing* relaxation — allow
-`q` crossings, for fixed small `q` — on which a treewidth-`O(q)` analogue of Lemma 1 and
-Theorem 3 holds? This is the mathematical form of the pseudoknot question, and it is
-plausibly the most tractable of the five.
+Unlike A1, this one looks *closable with data already in hand.* Deleting `e ∈ A` merges the
+two regions adjacent to `e`, so by Lemma 2 the rate `r(H(S∖e) − H(S))` depends on `S` only
+through those two factors. Under the stored product law `Φ(p)` is therefore a double sum
+over two regions' supports — exactly the cost of the joint that `promote` already forms. So
+the conjecture is: `Φ(p)` is computable at each step at no new asymptotic cost, and
+`∫ Φ(p(s)) ds` is a valid additional certificate term. Prove it, compute it, and add it to
+`slack`. If it turns out large, the review interval is too long and the measurement says by
+how much.
 
----
+**A3 (goal-oriented certificates).** Every reported output is a low-dimensional linear
+functional `⟨f, p⟩` — a marginal, a basin occupancy. Certifying `‖p̂ − p‖₁` certifies all
+functionals at once, which is the most expensive thing one can ask for. Pose instead: solve
+the adjoint equation `−dφ/ds = Q_n^⊤ φ` backward from `φ(t) = f`, and certify
+`|⟨f, p̂⟩ − ⟨f, p⟩|` by a residual weighted by `φ`, in the manner of goal-oriented a
+posteriori estimation for differential equations (Becker–Rannacher). Two questions. Does
+the adjoint inherit the structure — is `(⊕_a Q^{(a)})^⊤ = ⊕_a (Q^{(a)})^⊤`, so that `φ`
+is representable in the same tensor form? (It is, trivially; the content is whether the
+*retained set* for `φ` is as small.) And does the resulting estimate admit a genuine
+certificate rather than an asymptotic estimate? If yes, the retained set would be chosen by
+importance to `f` instead of by probability, which is a different algorithm and plausibly a
+large constant factor.
+
+**A4 (conditioning in the data).** `w` is known to finite precision. Bound
+
+```
+‖ p_n(t; w) − p_n(t; w') ‖₁  ≤  C_n(t) · ‖w − w'‖_∞
+```
+
+and determine whether `C_n(t)` can be taken uniform in `t`. A crude argument gives only
+`C_n(t) ∼ κ t (e^{β‖w−w'‖} − 1)`, which is astronomically large; reversibility should do
+better, since the *stationary* perturbation obeys a standard Gibbs bound linear in
+`β‖w − w'‖`. This is not a side issue. If `C_n(t) ≫ 10³` at the times of interest, then
+computing `p_n(t)` to `L¹` tolerance `10⁻³` is answering the wrong question to spurious
+precision, and the entire certificate program is calibrated to the wrong scale. The answer
+determines what `ε` in Problem P should even be.
+
+**A5 (certificates for signed low-rank).** Lemma 5 gives additivity of `L¹` errors across a
+*product*. For a rank-`ρ` representation `Σ_{i≤ρ} λ_i ⊗_a p_a^{(i)}` the analogous
+statement carries `Σ_i |λ_i|`, which is not `1` once the `λ_i` are signed — as they are
+after any orthogonalisation. Whether a numerically usable certificate exists for signed
+low-rank representations is open, and determines whether B1's answer could ever be used.
+
+### B. Representation — what to store, and how to choose it
+
+**B1 (rank across a separator event).** Theorem 3 holds on a fixed fibre. The schedule and
+the dynamics both destroy fibres: an anchor's arc breaks and two regions merge. Starting
+from a rank-one law on `Φ_A`, what is the rank of the law on `Φ_{A'}` after a merge, as a
+function of elapsed time? A bound of the form “rank `≤ ρ(βΔ)`, independent of region size”
+would turn the adaptive heuristic of §5.1 into an algorithm with a complexity statement.
+
+**B2 (separator selection).** Currently an anchor is chosen greedily by marginal
+probability, with no theory whatever. The problem it is heuristically solving is: given the
+current law `p` and a budget `ε`, choose `A` maximising the gain
+
+```
+Γ(A)  =  ∏_a |S_n[P_a]|  /  Σ_a |S_n[P_a]|       subject to   1 − p(Φ_A) ≤ ε
+```
+
+Three questions, in increasing order of value. (i) Is the decision version NP-hard? (ii) Is
+`A ↦ Σ_a |S_n[P_a]|` supermodular — equivalently, does greedy carry a `(1 − 1/e)`
+guarantee? (iii) **Since a nested anchor set induces a forest on intervals, is the optimal
+`A` computable by an interval dynamic program — the same `O(n³)` structure that makes `Z_n`
+easy (G1)?** If (iii) holds, anchor selection stops being a heuristic and becomes exact,
+and it is the cheapest of all these problems to attempt: the objective, the constraint and
+the recursion are all already implemented.
+
+**B3 (characterising the kinetic support).** The retained set must contain, to within `ε`,
+the support of `p_n(t)`, which is neither a sublevel set of `H` nor a ball in the move-graph
+metric. Freidlin–Wentzell asymptotics say mass at time `t` sits where the **barrier
+functional**
+
+```
+B(A)  =  min over move-graph paths A_0 → A  of  max_{A' on the path} H(A')
+```
+
+satisfies `B(A) − H(A_0) ≲ β⁻¹ log(κ t)`. So: is `B` computable? **No, modulo P ≠ NP.**
+The minimum-barrier problem on this state space, with exactly the single-element move set
+of §1.4, is NP-hard already for a simplified `w` (see §10). That is the point at which the
+seeding heuristic of §5 stops being laziness and becomes necessary.
+
+But the algorithm does not need `B`. It needs a *superset* of a sublevel set of `B`, so a
+**poly-time lower bound** `B̃ ≤ B` suffices: its sublevel sets contain the true ones, and a
+retained set built from `B̃` is safe by construction. Find a non-trivial poly-time
+`B̃ ≤ B`, or show that even approximating `B` from below within an additive constant is
+hard. This is the reformulation that turns a known hardness result into a usable question.
+
+### C. Structure and complexity — how hard, and is it even well posed
+
+**C0 (is the answer an artefact of the move set?).** `p_n(t)` depends on the move graph and
+the rate function, both modelling choices. The move graph has a defence: the single-element
+graph is the Hasse diagram of inclusion restricted to `S_n`, so it is canonical given the
+ground set, and any coarser move set is a composition of its edges. The *rates* have none.
+Every `r` with `r(Δ)/r(−Δ) = e^{−βΔ}` is admissible — Metropolis, Glauber, heat-bath —
+and they agree only at `t = ∞`. Two such rate functions differ by an edge-dependent
+symmetric factor `s(A,B) ∈ [1/σ, σ]`, which is an edge-wise time reparametrisation and not
+a global one. Bound `‖p(t) − p'(t)‖₁` in terms of `σ`. Comparison theory
+(Diaconis–Saloff-Coste) does this for spectral gaps and mixing times; the transient law is
+what is wanted here. Until there is such a bound, “compute `p_n(t)` to `10⁻³`” names a
+quantity that is only defined relative to a choice made for convenience, and A4's question
+about `w` has a twin about `r`.
+
+**C1 (the complexity of Problem P).** Is there an algorithm for P with runtime polynomial
+in `N` and `1/ε`? Note what the answer cannot be. It cannot be blocked by `#P`-hardness of
+counting, because `Z_n` is in `P` (G1). And one adjacent functional is already known hard:
+the minimum-barrier problem of B3 is NP-hard on this state space and move set. So the gap
+between the statics and the kinetics is not conjectural *for that functional*. What is open
+is whether it **transfers**: does `ε`-approximating `p_n(t)` at a fixed `t` inherit the
+hardness of a min-max optimisation over paths? The reduction is not immediate — P fixes `t`
+and `ε` and asks for a distribution, while the barrier problem is an optimisation — and
+settling it either way would be the first real complexity statement about this problem
+rather than about its equilibrium shadow.
+
+**C2 (the adiabatic–quench crossover, and approximate lumpability).** Define
+
+```
+α_n  =  (t_{n+1} − t_n) · λ₂(Q_n)
+```
+
+As `α_n → ∞` the schedule is adiabatic, `p_n(t_{n+1}) → π_n`, and P collapses to `N`
+applications of G1 — i.e. **into P**. As `α_n → 0` it is a pure quench and the answer is the
+pushforward of the initial law. Bound `‖p_n(t_{n+1}) − π_n‖₁` as a function of `α_n`, to get
+a computable test for when the expensive computation is unnecessary at all.
+
+The companion question is what to do when the test fails. In the metastable regime
+`λ₂(Q_n)` is exponentially small, yet the quantities actually reported are *basin*
+occupancies, which equilibrate far faster than the slowest mode. So: characterise the
+finest partition `𝒫` of `S_n` on which the induced process is Markov to within `ε`.
+Exact lumpability is classical (Kemeny–Snell); approximate lumpability *with a computable
+certificate* is open. If such a `𝒫` were computable, the problem could be posed on `𝒫`
+from the start, and the explosion would be in `|𝒫|` rather than `|S_n|`. This is the one
+problem on the list whose answer would make the others moot.
+
+**C3 (beyond non-crossing).** Everything in §4 rests on non-crossing. If the state space is
+enlarged to allow `i < k < j < l`, `owner` is no longer a function, Lemma 1 is false, and
+the fibre is not a product. Is there a *bounded-crossing* relaxation — allow `q` crossings
+for fixed small `q` — on which a treewidth-`O(q)` analogue of Lemma 1 and Theorem 3 holds?
+This is the mathematical form of the pseudoknot question, and it is plausibly the most
+tractable of the twelve.
+
+### Which of these to do first
+
+By expected value per unit of work, and on the evidence above: **A2** (an unaccounted error
+term that the existing data structures can already measure), then **B2(iii)** (an exact
+interval DP for anchor selection, reusing the recursion that is already written), then
+**A4** (a few numerical experiments would reveal whether `ε = 10⁻³` is meaningful at all),
+then **A3** (changes the algorithm, largest potential speedup). **A1** is the one that most
+needs an answer and the one least likely to yield.
 
 ## 9. Dictionary
 
@@ -684,29 +823,58 @@ elements could not absorb them.
 
 ---
 
-## 10. What the restatement makes visible in the literature
+## 10. What is standard, and what is left
 
 Posed this way, the problem's neighbours are not the RNA folding tools. They are:
 
+- **Stochastic automata networks** (Plateau 1984; Fourneau, Plateau & Stewart) and the
+  broader Kronecker-descriptor literature for Markov chains. In that formalism the
+  generator of a system of components is written as a sum of Kronecker products, and the
+  *local* part — the part with no synchronisation between components — is precisely a
+  Kronecker sum of the components' own generators. **Theorem 3 is an instance of this.**
+  See the [SAN survey](https://graal.ens-lyon.fr/~abenoit/edinburgh/research/papers/pmeopds03-san.pdf)
+  and [product-form conditions](https://eudl.eu/pdf/10.4108/valuetools.2007.1980).
 - **Finite State Projection** (Munsky & Khammash) for the retained-set-plus-certificate
   shape, and the reflecting variant (Cao, Terebus & Liang) for the boundary choice — with
-  the caveat of Open Problem 1, that the certificate theorem belongs to the absorbing
-  variant.
+  the caveat of A1, that the certificate theorem belongs to the absorbing variant.
 - **Junction trees and separator conditioning** (Lauritzen & Spiegelhalter) for G1 and
   Corollary 1.1. The interval dynamic program of G1 *is* message passing on the nesting
-  forest; nothing about it is RNA-specific.
+  forest; nothing about it is RNA-specific. Lemmas 1 and 2 are the standard non-crossing
+  recursion and loop decomposition and are not new in any sense.
 - **Tensor-train / QTT solvers for the chemical master equation** (Dolgov, Khoromskij,
-  Kazeev) and **dynamical low-rank integration** (Koch & Lubich; Lubich & Oseledets) for
-  what Open Problem 2 is asking. The difference here is that the tensor structure is not
-  imposed on a lattice of species counts but *read off the state space's own combinatorics*,
-  and is exact rather than variational — which is why the error terms in §5.1 are computed
-  rather than estimated.
-- **Metastability and quasi-stationary distributions** for Open Problem 1.
-- **Markov chain lumping** (Kemeny & Snell) for the coarse-graining in `coarse.py`, which is
-  a reporting device and not part of the solver.
+  Kazeev), **dynamical low-rank integration** (Koch & Lubich; Lubich & Oseledets), and
+  [low-rank tensor methods for Markov chains](https://arxiv.org/pdf/2006.08135) for what B1
+  is asking.
+- **Barrier complexity.** The minimum-barrier problem between two configurations of this
+  state space is NP-hard, for the single-element move set of §1.4 and a simplified `w`
+  ([Maňuch et al. 2009](https://www.cs.ubc.ca/~condon/papers/manuch-et-al-2009-nat-comp.pdf);
+  [Bayegan & Clote](https://arxiv.org/pdf/1802.06328.pdf), who prove it for both the
+  single-pair and the shift move sets). This is what anchors B3 and C1, and it is the one
+  place where the statics/kinetics gap of §0 is a theorem rather than an observation.
+- **Metastability and quasi-stationary distributions** for A1; **comparison theory**
+  (Diaconis & Saloff-Coste) for C0; **lumping** (Kemeny & Snell) for C2.
 
-What appears not to be in any of them is Theorem 3 in the form stated: the observation that
-the separator conditioning of a graphical model factorises the *generator* of a local-move
-Markov chain on its configurations into a Kronecker sum, hence the semigroup into a tensor
-product, hence that a rank-one law is exactly propagated on a fibre. That is the one
-sentence this whole document exists to isolate, and it mentions no molecule.
+### The honest residue
+
+An earlier draft of this document claimed Theorem 3 “appears not to be in any of them”. That
+was wrong, and the SAN literature is where it has been for forty years. What survives as
+plausibly new is narrower, and worth stating in exactly the words it deserves:
+
+> In a stochastic automata network the components are **declared** — they are part of how
+> the model is written down. Here nothing declares them. They are **discovered at runtime
+> from the state space's own combinatorics** (Lemma 1), they **change while the computation
+> runs** (promotion, demotion, and the schedule's growth), and the price of treating them as
+> independent is **computed exactly rather than bounded** (§5.1), against a partition
+> function that is in `P` (G1).
+
+So the contribution, if there is one, is not Theorem 3 but the *adaptivity plus the exact
+price*: a Kronecker decomposition that is a function of the current law rather than of the
+model, with a measured defect. Whether an adaptive-decomposition variant already exists in
+the SAN or Kronecker-descriptor literature has **not** been checked and is the first thing a
+serious claim of novelty would have to rule out.
+
+And the twelve problems of §8 are, as far as this document is concerned, the more useful
+output. Two of them (A1, A2) are defects in what is currently reported. One of them (B2iii)
+is a concrete algorithm that may already be within reach of the code that exists. One of
+them (C2) would, if answered, make most of the rest unnecessary. None of them mentions a
+molecule.
