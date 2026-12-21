@@ -289,3 +289,51 @@ def test_a_regions_certificate_is_zero_when_it_holds_everything():
     full.probability = np.zeros(len(full.states))
     full.probability[0] = 1.0
     assert full.certified_outside() == pytest.approx(0.0, abs=5e-4)
+
+
+def test_an_anchored_interior_region_is_sealed_against_transcription():
+    """Corollary 3.1: an anchored interior region's generator does not depend on n.
+
+    Lemma 1 sends every new admissible pair into the exterior region, and Lemma 2
+    confines the energy differences of an interior region to the interval its
+    anchor spans.  So once an arc is anchored, nothing downstream can change the
+    matrix that drives its interior -- which is what makes retiring a region a
+    coherent idea at all.  The exterior region is deliberately not tested here:
+    it is the one region that must *not* be invariant.
+    """
+    sequence = "GGCGCAAAAGCGCCAAAGGGAAACCCAAUUGGGAAACCCAAAAUUUAGCGCAAGCGCAA"
+    energy = EnergyCache(FoldingEnergy(sequence))
+    model = MoveModel()
+    anchor = (0, 12)
+    assert anchor in candidate_pairs(energy, 20, model)
+    base = frozenset([anchor])
+    interior = set(range(anchor[0] + 1, anchor[1]))
+
+    pairs = sorted(
+        q for q in candidate_pairs(energy, 20, model)
+        if q[0] in interior and q[1] in interior
+    )
+    configurations = [frozenset()]
+    for size in (1, 2):
+        for combination in itertools.combinations(pairs, size):
+            taken = [k for q in combination for k in q]
+            if len(set(taken)) != len(taken):
+                continue
+            if any(a < i < b < j or i < a < j < b
+                   for (a, b), (i, j) in itertools.combinations(combination, 2)):
+                continue
+            configurations.append(frozenset(combination))
+    assert len(configurations) > 5
+
+    edges = [(b, c) for b in configurations for c in configurations
+             if len(b ^ c) == 1]
+    assert edges
+
+    def rate_of(b, c, length):
+        delta = energy.of(c | base, length) - energy.of(b | base, length)
+        return model.rate(delta, energy.kT)
+
+    reference = {(b, c): rate_of(b, c, 20) for b, c in edges}
+    for length in (25, 30, 40, len(sequence)):
+        for b, c in edges:
+            assert rate_of(b, c, length) == reference[(b, c)]

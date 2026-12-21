@@ -439,6 +439,32 @@ storage and work        ⊗-representation:  Σ_a |S_n[P_a]|
                         dense vector:      ∏_a |S_n[P_a]|
 ```
 
+### Corollary 3.1 (sealing)
+
+*Let `a ∈ A` be an anchor arc (not `⊥`). Then `Q^{(a)}` does not depend on `n`: it is the
+same matrix for every transcript length at which `a` is anchored.*
+
+**Proof.** By Lemma 2 the rates in region `a` depend on the configuration only through
+differences of `H(A ∪ B_a)`, and by the face decomposition every face that changes when
+`B_a` changes is owned by `a` or by an arc of `B_a`, hence involves only positions in the
+interval spanned by `a`. Faces owned by other elements are constant in `B_a` and cancel in
+the difference. Growth adds position `n+1`, which `owner` assigns to `⊥`, and by Lemma 1
+every new admissible pair `{i, n+1}` has both ends in the exterior region. So nothing
+entering `Q^{(a)}` is a function of `n`. ∎
+
+*Measured:* for an anchor `{0, 12}` on a 59-position word, the region's 13 configurations
+give off-diagonal rates that agree across transcript lengths 20, 25, 30, 40 and 59 to
+**exactly `0.000e+00`** relative difference — indeed the absolute energies agree, not only
+the differences.
+
+**What this means.** Only one region is ever touched by the schedule: the exterior one.
+The instant an arc is anchored, everything inside it is sealed off from the remainder of the
+computation — its generator is a fixed matrix, its evolution is autonomous, and no later
+nucleotide can reach it while the anchor holds. Combined with G1, which gives that region's
+*conditional* equilibrium in closed form at `O(|P_a|³)`, this is what makes Group D below a
+question about **deletion** rather than representation, and it is the only question on this
+list that could reduce the live cost rather than merely represent it better.
+
 ### Theorem 4 (reflecting restriction, and what it certifies)
 
 *Let `Q` be reversible w.r.t. `π` on a finite set `Ω`, and `T ⊆ Ω`. Define the reflecting
@@ -608,7 +634,8 @@ statement about such separators.
 
 These are the questions the restatement makes well-posed. They are stated so that each has
 an answer, and grouped by what they are about: **A**, what the reported number means;
-**B**, what the algorithm should store; **C**, how hard the problem intrinsically is.
+**B**, what the algorithm should store; **C**, how hard the problem intrinsically is; **D**,
+what can be thrown away.
 
 Two of them — A1 and A2 — are not merely open. They are error terms that the engine
 currently does not account for and reports a certificate anyway.
@@ -787,16 +814,114 @@ enlarged to allow `i < k < j < l`, `owner` is no longer a function, Lemma 1 is f
 the fibre is not a product. Is there a *bounded-crossing* relaxation — allow `q` crossings
 for fixed small `q` — on which a treewidth-`O(q)` analogue of Lemma 1 and Theorem 3 holds?
 This is the mathematical form of the pseudoknot question, and it is plausibly the most
-tractable of the twelve.
+tractable of the fifteen.
+
+### D. Retirement — what can be deleted
+
+This group exists only because of Corollary 3.1, and it is the only direction on this list
+that attacks the cost rather than the representation. It is also where the two facts below
+were derived and measured in the course of writing this document, so it is less "open" than
+the rest and more "half-done".
+
+**D1 (the retirement certificate).** By Corollary 3.1 a sealed region evolves autonomously
+under a fixed `Q^{(a)}` toward its own conditional Gibbs measure `π_a`, which G1 gives in
+closed form. So there is a time past which the region's factor may be **replaced by `π_a`
+and removed from the integration entirely**, dropping its term from `Σ_a |T_a|` for the rest
+of the schedule. The bound required is
+
+```
+‖ e^{t·Q^{(a)}} p_a  −  π_a ‖₁  ≤  η_a(t),        η_a computable
+```
+
+The obstruction is that `η_a(t) ∼ e^{−λ₂(Q^{(a)})t}` and `λ₂` is exactly the quantity
+nobody can compute for a metastable chain. But a region is not the whole chain: it is small,
+its `π_a` is known exactly, and its move graph is the Hasse diagram of §1.4 restricted to one
+interval. So the question is whether a **computable lower bound on `λ₂(Q^{(a)})`** — by
+canonical paths or a conductance argument using the exactly-known `π_a` — is available here
+where it is not available globally. A one-sided bound is all that is needed: retiring early
+is wrong, retiring late is merely slow.
+
+Nothing in the neighbouring literature asks this. A stochastic automata network cannot
+retire a component, because the components *are* the model. FSP truncates a state space but
+never retires a factor. Dynamical low-rank integration has no growing space and no
+closed-form marginal to retire into. The question exists because growth touches exactly one
+region and because `Z` is in `P` conditionally — G1 and Corollary 3.1 together, and nothing
+else.
+
+**D2 (a priori cost, which is half solved).** Define `m_n(ε)` as the size of the smallest
+`T ⊆ S_n` with `ε_eq(T) ≤ ε` — the best any retained-set method could possibly do. Sort the
+Gibbs probabilities `p₁ ≥ p₂ ≥ ⋯` and put `M_α = Σ_k p_k^α`. For `α ∈ (0,1)`:
+
+```
+m·p_m^α ≤ M_α                      ⇒   p_m ≤ (M_α/m)^{1/α}
+Σ_{k>m} p_k ≤ p_m^{1−α} M_α         ⇒   tail(m) ≤ M_α^{1/α} · m^{−(1−α)/α}
+```
+
+so, with `H_α = (1−α)⁻¹ log M_α` the Rényi entropy of order `α`,
+
+```
+log m_n(ε)   ≤   min_{α ∈ (0,1)}  [  H_α  +  (α / (1−α)) · log(1/ε)  ]
+```
+
+The derivation is elementary and some form of it is surely known in information theory. The
+point is the conjunction with G1:
+
+```
+M_α  =  Σ_k p_k^α  =  Z(αβ) / Z(β)^α
+```
+
+— **the same `O(n³)` partition function, evaluated with the potential scaled by `α`.** So the
+minimum retained-set size for any target certificate is bounded by a quantity computable
+before any kinetic computation runs at all, at the cost of a few equilibrium evaluations.
+
+*Measured*, on three 30-position words by exact enumeration (`|S_n|` from `8.98 × 10⁴` to
+`7.92 × 10⁵`), exact `m_n(ε)` against the bound:
+
+| `ε` | exact `m` | bound | ratio | argmin `α` |
+|---|---|---|---|---|
+| 10⁻² | 10 / 14 / 9 | 302 / 546 / 310 | 30 / 39 / 34 | 0.36–0.40 |
+| 10⁻³ | 40 / 61 / 32 | 942 / 2,010 / 1,199 | 24 / 33 / 37 | 0.30–0.34 |
+| 10⁻⁴ | 104 / 185 / 107 | 2,392 / 5,948 / 3,706 | 23 / 32 / 35 | 0.26–0.32 |
+| 10⁻⁵ | 262 / 549 / 324 | 5,208 / 15,111 / 9,673 | 20 / 28 / 30 | 0.24–0.28 |
+
+Loose by 20–40× against a state space that is 10⁵–10⁶ — and the ratio is nearly constant in
+`ε`, so the bound carries the right exponent and errs by roughly a constant. That is enough
+to be useful for *relative* decisions even if never tightened.
+
+What is open: (i) is the constant an artefact of `n = 30`, or intrinsic? (ii) the per-region
+version. Applying the same bound to each `S_n[P_a]` under the conditional measure turns B2
+from "greedy on marginals" into **minimise `Σ_a exp(bound_a(ε/k))` over anchor sets `A`** —
+an objective computable in `O(n³)` without enumerating anything, which is a far better posed
+problem than the one B2 currently states. (iii) The implementation cannot evaluate `Z(αβ)`
+today; it needs the evaluator to scale the potential by `α` at fixed `kT`, which the abstract
+model does by definition and the code does not yet expose.
+
+**D3 (is there a kinetic width?).** If regions retire, the quantity that governs whether an
+instance is tractable is not `|S_N|` but the **maximum live cost over the whole schedule**,
+
+```
+W(c)  =  max_n  Σ_{a live at n} m_n^{(a)}(ε/k)
+```
+
+— a width-like functional of the word, in the spirit of pathwidth but defined by the Gibbs
+measure rather than by a graph. Is `W(c)` computable, or boundable, in polynomial time? If
+so it is a **tractability test that can be run before committing to a computation**: it
+predicts, from `O(n³)` equilibrium work alone, whether a given instance is within reach. The
+instance of §7 on which the method bought nothing would, on this account, be one of large
+`W`, and the prediction is checkable against it. This is the problem that would tie §7's
+failure mode to a computable number, and it is the natural capstone of the list.
 
 ### Which of these to do first
 
 By expected value per unit of work, and on the evidence above: **A2** (an unaccounted error
 term that the existing data structures can already measure), then **B2(iii)** (an exact
 interval DP for anchor selection, reusing the recursion that is already written), then
-**A4** (a few numerical experiments would reveal whether `ε = 10⁻³` is meaningful at all),
-then **A3** (changes the algorithm, largest potential speedup). **A1** is the one that most
-needs an answer and the one least likely to yield.
+**D2(ii)** (the per-region bound, which would replace B2's greedy rule with a computable
+objective and needs only that the evaluator accept a scaled potential), then **A4** (a few
+numerical experiments would reveal whether `ε = 10⁻³` is meaningful at all), then **A3**
+(changes the algorithm, largest potential speedup). **D1** is the one with the largest
+payoff — it is the only item that deletes work rather than representing it better. **A1** is
+the one that most needs an answer and the one least likely to yield.
 
 ## 9. Dictionary
 
@@ -873,7 +998,7 @@ model, with a measured defect. Whether an adaptive-decomposition variant already
 the SAN or Kronecker-descriptor literature has **not** been checked and is the first thing a
 serious claim of novelty would have to rule out.
 
-And the twelve problems of §8 are, as far as this document is concerned, the more useful
+And the fifteen problems of §8 are, as far as this document is concerned, the more useful
 output. Two of them (A1, A2) are defects in what is currently reported. One of them (B2iii)
 is a concrete algorithm that may already be within reach of the code that exists. One of
 them (C2) would, if answered, make most of the rest unnecessary. None of them mentions a
