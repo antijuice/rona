@@ -1,0 +1,712 @@
+# The problem with the biology removed
+
+*A restatement of what `rona/master` is actually computing, in terms that mention no
+molecule, and a reconstruction of the method from that statement.*
+
+---
+
+## 0. Why restate it
+
+The engine in `src/rona/master/` was built downward from chemistry: a nearest-neighbour
+energy model, a transcription schedule, a Markov chain on base-pair sets. Every design
+decision was justified by a physical argument, and the result is that it is hard to tell
+which parts of the method are *about RNA* and which are about a structure that RNA merely
+happens to have.
+
+That distinction matters for three reasons.
+
+1. **It says where the method generalises.** If the leverage comes from the nearest-neighbour
+   parameters, it is an RNA tool. If it comes from planarity and a locally-additive
+   potential, it is a tool for a class of combinatorial Markov chains that RNA is one
+   instance of.
+2. **It says where the method must fail.** Section 7 below identifies the failure regime
+   from the abstract statement alone, and it is exactly the regime that was measured to
+   fail (an AU-rich 316-nt sequence on which the factorised representation bought nothing).
+   A biology-level description could not have predicted that; the abstract one does.
+3. **It separates the solved from the unsolved.** Three of the facts the engine relies on
+   are theorems, provable in a paragraph each. One of the facts it relies on is *not* a
+   theorem, is reported as a certificate anyway, and is the honest soft spot of the whole
+   program. Restating things abstractly is what makes that visible, and §8 poses it as a
+   question with a yes/no answer.
+
+The sharpest thing the restatement buys is this one line, which is §3 and §8 compressed:
+
+> For this chain, **computing the equilibrium measure's normalising constant is in P**,
+> and **computing the law at a finite time appears not to be**. The difficulty is
+> therefore not a counting difficulty. It is a metastability difficulty.
+
+Everything below is an attempt to take that seriously.
+
+---
+
+## 1. The objects
+
+Fix once and for all:
+
+- a finite **alphabet** `Σ`;
+- a symmetric **compatibility relation** `R ⊆ Σ × Σ`;
+- a **gap** `θ ∈ ℕ`;
+- an inverse temperature `β > 0` and a rate scale `κ > 0`;
+- a **face weight** `w`, defined in §1.3.
+
+These five are the entire biological input. Nothing else in this document depends on them.
+
+### 1.1 Ground set and configuration space
+
+A **word** is a map `c : [n] → Σ`, where `[n] = {1, …, n}`. Given `c`, the **ground set** is
+
+```
+E_n  =  { {i, j} ⊆ [n] :  j − i − 1 ≥ θ  and  (c(i), c(j)) ∈ R }
+```
+
+A set `A ⊆ E_n` is a **configuration** if it is
+
+- a *matching*: no position lies in two elements of `A`; and
+- *non-crossing*: there are no `{i,j}, {k,l} ∈ A` with `i < k < j < l`.
+
+Write `S_n(c)` for the set of configurations, or `S_n` when `c` is fixed. Elements of a
+configuration are **arcs**. `S_n` is a finite set containing the empty configuration.
+
+Two remarks on what has *not* been assumed. The non-crossing condition is imposed here as
+part of the definition of the state space; dropping it (allowing `i < k < j < l`) is a
+well-defined and strictly larger problem to which nothing in §3–§4 applies, and which is
+the subject of a separate line of work. And `w` has not yet been constrained at all — it
+is constrained in §1.3, and that constraint is the second of the three things that make
+the problem tractable.
+
+### 1.2 Counting
+
+`|S_n|` grows exponentially. With `Σ` a single letter and `R` total (so `E_n` is every
+pair at distance `> θ`), `|S_n|` satisfies
+
+```
+f(0) = 1,    f(n) = f(n−1) + Σ_{j = θ+2}^{n} f(j−2) · f(n−j)
+```
+
+— condition on whether position 1 is free, and if not, on its partner `j`, which splits
+`[n]` into an interior `{2, …, j−1}` and an exterior `{j+1, …, n}` that are independent
+and mutually non-crossing. (That splitting argument is the whole of §4 in embryo.) For
+`θ = 0` this is the Motzkin numbers, `f(n+1)/f(n) → 3`. For `θ = 3`:
+
+| `n` | `|S_n|` | `f(n)/f(n−1)` |
+|---|---|---|
+| 10 | 6.5 × 10¹ | 2.031 |
+| 20 | 1.07 × 10⁵ | 2.137 |
+| 30 | 2.41 × 10⁸ | 2.183 |
+| 50 | 1.81 × 10¹⁵ | 2.223 |
+| 100 | 6.32 × 10³² | 2.255 |
+| 200 | 2.07 × 10⁶⁸ | 2.272 |
+
+A real `R` on a real word cuts the base of the exponential — typically to somewhere near
+`1.5`–`1.8` — and changes nothing structural. At `n = 200` the state space has more
+elements than one could index, let alone store a vector over.
+
+### 1.3 The potential
+
+This is the assumption that does the work, and it is worth stating slowly.
+
+Let `A ∈ S_n`. For a position `k ∉ ⋃A`, define `owner(k)` to be the arc of `A` that
+contains `k` and is innermost among those that do (`⊥` if none contains it). Extend
+`owner` to arcs: for `a ∈ A`, `owner(a)` is the innermost arc of `A` strictly containing
+`a`, or `⊥`. Then the **faces** of `A` are the fibres of `owner`, each tagged with the arc
+that defines it:
+
+```
+F_a(A)  =  {a} ∪ owner⁻¹(a)        for a ∈ A
+F_⊥(A)  =  owner⁻¹(⊥)              the exterior face
+```
+
+Each face is a finite set of positions and arcs. The non-crossing condition is what makes
+`owner` well defined: without it an element can be "inside" two arcs that are inside
+neither.
+
+**Assumption (face additivity).** There is a function `w`, from faces to `ℝ`, depending on
+a face only through the sorted sequence of positions it involves and the letters `c`
+assigns to them, such that the potential is
+
+```
+H(A)  =  Σ_{faces F of A}  w(F)
+```
+
+This is strictly weaker than "`H` is a sum over arcs" and strictly stronger than
+"`H` is arbitrary". It is the statement that the potential is *local with respect to the
+nesting forest*. Equivalently, and this is the form used in §4: `H` is a Markov random
+field whose dependency structure is the nesting forest of `A`, with cliques = faces.
+
+Define the Gibbs measure and its normaliser
+
+```
+π(A)  =  exp(−β H(A)) / Z_n,        Z_n  =  Σ_{A ∈ S_n} exp(−β H(A))
+```
+
+### 1.4 The move graph and the generator
+
+Let the **move graph** on `S_n` have an edge `A ↔ A ∪ {e}` whenever `A, A ∪ {e} ∈ S_n` and
+`e ∉ A`. Single-element insertion and deletion; nothing else. Two facts about this choice,
+both cheap and both load-bearing:
+
+- it is **symmetric by construction** — the inverse of an insertion is the deletion of the
+  same element, so the move graph is undirected with no case analysis;
+- it **connects** `S_n` — any configuration reaches `∅` by deleting arcs one at a time,
+  and every intermediate set is still a non-crossing matching.
+
+(The first point is not automatic for richer move sets. A move set defined at the level of
+*maximal runs* of nested arcs — the natural "helix" move — is not self-inverse: measured on
+one 40-position instance, 119 of 1155 edges existed in one direction only, which destroys
+reversibility before any rate is chosen. That is a theorem-shaped reason to prefer the
+single-element move set, not a taste.)
+
+Fix a rate function `r : ℝ → (0, ∞)` with
+
+```
+r(Δ) / r(−Δ)  =  exp(−β Δ)
+```
+
+— Metropolis, `r(Δ) = κ · exp(−β max(0, Δ))`, is the choice in the implementation. Define
+the generator `Q_n` on `S_n` by
+
+```
+Q_n(A, B)  =  r(H(B) − H(A))        for A ↔ B an edge
+Q_n(A, A)  =  − Σ_{B ≠ A} Q_n(A, B)
+Q_n(A, B)  =  0                     otherwise
+```
+
+Then `Q_n` is irreducible and, by the ratio condition, reversible with respect to `π`.
+
+**Stiffness.** With `β⁻¹ ≈ 0.62` in the units of `w`, and face weights spanning roughly
+`±15`, the nonzero off-diagonal entries of `Q_n` span about **eleven orders of magnitude**
+(`κ = 10⁷` down to `κ e^{−15β} ≈ 3 × 10⁻⁴`). This single number dictates most of the
+numerical analysis: explicit integration is hopeless, the matrix is far from normal, and
+any method that is not L-stable will produce negative probabilities.
+
+### 1.5 The schedule
+
+The problem is not posed on one `S_n`. Let `c : [N] → Σ` and let `c_n` be its restriction
+to `[n]`. Then
+
+```
+E_n ⊆ E_{n+1},        S_n ⊆ S_{n+1}
+```
+
+— a configuration on `[n]` is a configuration on `[n+1]` that happens to leave position
+`n+1` free. Let `ι_n : S_n ↪ S_{n+1}` be that inclusion. Note that `H` is *not* invariant
+under `ι_n`: adding a position changes the exterior face, so `H_{n+1}(ι_n A) ≠ H_n(A)` in
+general. Also `E_{n+1} ∖ E_n` is exactly the set of admissible pairs ending at `n+1`.
+
+A **schedule** is an increasing sequence of times `t_{n_0} < t_{n_0+1} < ⋯ < t_N`. The
+process is the time-inhomogeneous Markov chain that runs `Q_n` on `S_n` during
+`[t_n, t_{n+1})` and at `t_{n+1}` pushes its law forward along `ι_n`:
+
+```
+p_{n+1}(t_{n+1})  =  (ι_n)_* p_n(t_{n+1}⁻)
+```
+
+The pushforward is exact and lossless — it is an injection, so no mass is merged. All the
+irreversibility of the schedule is in the fact that `S_n` is small when the chain is in it:
+the law at `t_{n+1}` is supported on a set of measure-zero relative to `S_{n+1}`, and the
+subsequent evolution has to carry it out into the larger space. This is the entire reason
+the problem is not just "solve for `π_N`".
+
+---
+
+## 2. The problem
+
+> **Problem P.** Given `(Σ, R, θ, β, κ, w)`, a word `c : [N] → Σ`, a schedule, and a
+> tolerance `ε > 0`, compute for each `n` a vector `p̂_n` with
+>
+> ```
+> ‖ p̂_n − p_n(t_{n+1}⁻) ‖₁  ≤  ε
+> ```
+>
+> together with a **certificate**: a number computed by the algorithm, from the data it
+> has, that is a valid upper bound on that `L¹` distance. Do it in time and space
+> sub-exponential in `N`.
+
+Three clauses deserve emphasis, because dropping any of them gives a problem that is
+already solved and is not this one.
+
+- **"at each `n`", not "as `t → ∞`".** The limit `p_n(∞) = π_n` is computable in `O(n³)`
+  (§3, G1). Problem P is a transient problem and the equilibrium algorithm does not touch
+  it.
+- **"with a certificate".** Without this clause, sampling solves P: simulate the
+  time-inhomogeneous chain exactly by the standard jump-chain construction and average.
+  What sampling does not give is a *computed bound* — only a confidence interval on
+  functionals one thought to measure in advance, with no statement about the mass sitting
+  on configurations no trajectory visited. The certificate clause is what makes P a
+  deterministic-numerics problem rather than a Monte-Carlo problem, and it is the only
+  clause that distinguishes this formulation from the trajectory samplers that dominate
+  the field.
+- **"sub-exponential in `N`".** `|S_N|` is exponential (§1.2), so P is asking for a
+  representation that is not a vector over `S_N`.
+
+---
+
+## 3. Three gifts
+
+A generic finite reversible Markov chain with an exponentially large state space admits
+none of the following. All three are consequences of §1.1–§1.3 and nothing else.
+
+### G1. The normalising constant is polynomial-time
+
+`Z_n` is a sum of exponentially many terms and is computable in `O(n³)` time and `O(n²)`
+space, by dynamic programming over intervals: let `Z[i, j]` be the restricted sum over
+configurations of the subword `c(i..j)`, and recurse on the fate of position `i` exactly as
+in §1.2, with face additivity (G2) supplying the weight of the face that closes. The same
+recursion with `w ≡ 0` gives the counts of §1.2; the same recursion run outside-in gives
+the marginals `π({i,j} ∈ A)` for all pairs at once.
+
+This is not an incidental convenience. It is the single asymmetry between the statics and
+the dynamics of this model, and the whole method is built on exploiting it:
+
+> `π` can be interrogated exactly, at any `n`, including conditionally on a partial
+> configuration. `p_n(t)` cannot be interrogated at all except by the thing we are trying
+> to build.
+
+Hence every certificate in §4.4 and §5 is ultimately a difference between something
+computed about `p` and something computed exactly about `π`.
+
+### G2. The potential is additive across any arc
+
+Stated and proved as Lemma 2 in §4.
+
+### G3. An arc separates the ground set
+
+Stated and proved as Lemma 1 in §4. This is where non-crossing earns its place: it is
+precisely the condition under which a present arc partitions the *remaining admissible
+elements*, not merely the positions.
+
+---
+
+## 4. The theorems
+
+Fix `n` and a configuration `A ∈ S_n`, to be called the **anchor set**. Its arcs define
+`owner` as in §1.3. Let the **regions** of `A` be the fibres of `owner` restricted to free
+positions:
+
+```
+P_a  =  { k ∈ [n] ∖ ⋃A  :  owner(k) = a }        for a ∈ A ∪ {⊥}
+```
+
+Note each endpoint of an anchor arc belongs to **no** region: it is consumed. (Getting this
+wrong — leaving anchor endpoints in their own region — produces an apparent 45 straddling
+pairs in Lemma 1 where the truth is 0. It cost an afternoon.)
+
+Let `k = |A| + 1` be the number of regions and write the **fibre over `A`** as
+
+```
+Φ_A  =  { S ∈ S_n  :  A ⊆ S }
+```
+
+### Lemma 1 (separation)
+
+*Let `S ∈ Φ_A` and let `e = {i, j} ∈ E_n` with `i, j ∉ ⋃S` and `S ∪ {e} ∈ S_n`. Then `i`
+and `j` lie in the same region of `A`.*
+
+**Proof.** Adjoin a formal outermost arc `⊥ = {0, n+1}` containing every position, so that
+`owner` is a total map into `A ∪ {⊥}` and "contains" is a forest order with root `⊥`.
+Suppose `owner(i) = a`, `owner(j) = b`, `a ≠ b`, and WLOG `i < j`. Let `g` be the innermost
+element of `A ∪ {⊥}` containing both `i` and `j`; it exists, since `⊥` does. Both `a` and `b`
+are `≤ g` in the forest order, and `a ≠ b`, so at least one of them is strictly below `g`.
+
+*Case `a ≠ g`.* Then `a = {p, q}` is strictly inside `g` with `p < i < q`. If `a` contained
+`j` as well, `a` would be an element containing both `i` and `j` strictly inside `g`,
+contradicting the choice of `g`. So `j ∉ (p, q)`, and since `i ∈ (p, q)` and `i < j` this
+forces `j > q` (note `j ≠ q`, because `q ∈ ⋃A ⊆ ⋃S` while `j ∉ ⋃S`). Hence
+`p < i < q < j`: the arcs `{p,q}` and `{i,j}` cross.
+
+*Case `a = g`.* Then `b ≠ g`, so `b = {s, t}` is strictly inside `g` with `s < j < t`. If `b`
+contained `i`, then `owner(i)` would be `b` or an element strictly below `b`, hence strictly
+below `g = a` — contradicting `owner(i) = a`. So `i ∉ (s, t)`, and `i < j < t` forces `i < s`
+(again `i ≠ s`). Hence `i < s < j < t`: the arcs `{i,j}` and `{s,t}` cross.
+
+In both cases `S ∪ {e}` has a crossing, contradicting `S ∪ {e} ∈ S_n`. Finally, if `g = ⊥`
+the argument is unchanged, and the crossing it produces involves a genuine arc of `A` in
+either case, since the strictly-lower element is never `⊥`. ∎
+
+**Corollary 1.1.** `Φ_A` is a Cartesian product. Writing `S_n[P]` for the configurations
+supported on positions `P`,
+
+```
+Φ_A  ≅  ∏_{a ∈ A ∪ {⊥}}  S_n[P_a],        S ↦ (S ∩ E_n[P_a])_a
+```
+
+with inverse `(B_a)_a ↦ A ∪ ⋃_a B_a`. In particular `|Φ_A| = ∏_a |S_n[P_a]|`.
+
+*Checked exhaustively:* over every configuration on `n ≤ 10` for `θ ∈ {0, 3}` with `R`
+total — 820 configurations, 1,727 admissible extensions — the number that straddle two
+regions is **0**. *Measured on the implementation:* for a 45-position instance with five
+regions, `∏_a |S_n[P_a]| = 640` and the enumerated fibre has exactly 640 elements; over 200
+random fibre elements, 0 straddling pairs (`tests/test_factor.py`).
+
+### Lemma 2 (additivity)
+
+*With `A` and regions as above, let `B_a ⊆ E_n[P_a]` be a configuration in each region, and
+`S = A ∪ ⋃_a B_a`. Then*
+
+```
+H(S)  =  Σ_a H(A ∪ B_a)  −  (k − 1) · H(A)
+```
+
+**Proof.** Index faces by their defining element, so the faces of a configuration `X` are
+`F_x(X)` for `x ∈ X ∪ {⊥}`, and `H(X) = Σ_{x ∈ X ∪ {⊥}} w(F_x(X))`. Note the faces of the
+anchor set itself are indexed by `A ∪ {⊥}`, which is exactly the index set of the regions:
+faces of `A` and regions of `A` are in bijection.
+
+Fix `a ∈ A ∪ {⊥}` and consider `X = A ∪ B_a`. Its elements are `A ∪ B_a`, so its faces are
+indexed by `A ∪ B_a ∪ {⊥}`, and they split in two:
+
+- For `x ∈ B_a ∪ {a}`: `F_x(A ∪ B_a) = F_x(S)`. Indeed if `x ∈ B_a` the elements `x` owns
+  all lie in `P_a`, where `S` and `A ∪ B_a` agree; and if `x = a` the elements `a` owns are
+  the positions of `P_a` left free by `B_a` together with the outermost arcs of `B_a`, which
+  is the same in `S` because by Lemma 1 no arc of any other `B_{a'}` lies in `P_a`.
+- For `x ∈ (A ∪ {⊥}) ∖ {a}`: `F_x(A ∪ B_a) = F_x(A)`, since `B_a` touches no position of
+  `P_x`.
+
+Hence
+
+```
+H(A ∪ B_a)  =  Σ_{x ∈ B_a ∪ {a}} w(F_x(S))  +  Σ_{x ∈ (A ∪ {⊥}) ∖ {a}} w(F_x(A))
+```
+
+Now sum over the `k` values of `a`. The sets `B_a ∪ {a}` partition `S ∪ {⊥}`, so the first
+sum totals `H(S)`. In the second, each `x ∈ A ∪ {⊥}` is omitted for exactly one `a` and
+included for the other `k − 1`, so it totals `(k − 1) H(A)`. Therefore
+
+```
+Σ_a H(A ∪ B_a)  =  H(S)  +  (k − 1) H(A)
+```
+
+which rearranges to the claim. Sanity checks: with every `B_a = ∅` it reads
+`H(A) = k H(A) − (k−1) H(A)`; with `A = ∅` (so `k = 1`) it is a tautology. ∎
+
+*Measured:* residual `0.00000000` over 200 random five-region configurations on a 45-position
+instance; in floating point the two sides differ by about `7 × 10⁻¹⁶` from association order.
+
+### Theorem 3 (the semigroup factorises on a fibre)
+
+*Let `Q_n^A` be `Q_n` restricted to `Φ_A` with reflecting boundary (§4.4), i.e. with all
+moves that would delete an arc of `A` removed. Let `Q^{(a)}` be the generator built by the
+recipe of §1.4 on `S_n[P_a]` with potential `B ↦ H(A ∪ B)`. Then*
+
+```
+Q_n^A  =  ⊕_a Q^{(a)}        (Kronecker sum)
+```
+
+*and consequently*
+
+```
+exp(t Q_n^A)  =  ⊗_a exp(t Q^{(a)})
+```
+
+**Proof.** Under the identification of Corollary 1.1, a move out of `S ∈ Φ_A` that
+preserves `A` inserts or deletes a single `e ∈ E_n`; by Lemma 1 that `e` lies in one region
+`P_a`, so it changes exactly one coordinate of the product. Hence the move graph on `Φ_A`
+*is* the Cartesian product of the per-region move graphs, which is the combinatorial
+content of a Kronecker sum. For the rates: a move in region `a` changes `B_a` to `B_a'` and
+by Lemma 2
+
+```
+H(S') − H(S)  =  H(A ∪ B_a') − H(A ∪ B_a)
+```
+
+since all other terms and the `−(k−1)H(A)` cancel. The rate depends on the configuration
+only through this difference, so the rate assigned in `Q_n^A` equals the one assigned in
+`Q^{(a)}`. Off-diagonals therefore agree; diagonals agree because both are minus the row
+sum. The exponential identity is the standard property of Kronecker sums of commuting
+tensor factors. ∎
+
+*Measured:* against an enumerated 640-state fibre, the two matrices agree to
+`10⁻¹⁵` relative with identical sparsity patterns, and the two evolutions agree to
+`< 10⁻⁶` end to end over a full schedule (`tests/test_factor.py`).
+
+**This is the mathematical content of the whole program**, and it is worth saying in
+words. A tree decomposition of a constraint system is classically a statement about a
+*measure*: conditioning on a separator makes the parts independent. Theorem 3 says that
+here it is also a statement about the *generator*: conditioning on a separator makes the
+semigroup a tensor product. The graphical-model structure is inherited by the dynamics and
+not only by the statics. Consequently, on a fibre, a rank-one representation of the law is
+not an approximation — it is exactly preserved by the flow.
+
+Cost, in the only comparison that matters:
+
+```
+storage and work        ⊗-representation:  Σ_a |S_n[P_a]|
+                        dense vector:      ∏_a |S_n[P_a]|
+```
+
+### Theorem 4 (reflecting restriction, and what it certifies)
+
+*Let `Q` be reversible w.r.t. `π` on a finite set `Ω`, and `T ⊆ Ω`. Define the reflecting
+restriction `Q^T` on `T` by `Q^T(x,y) = Q(x,y)` for `x ≠ y ∈ T` and
+`Q^T(x,x) = −Σ_{y ∈ T, y≠x} Q(x,y)`. Then `Q^T` is reversible with respect to
+`π|_T / π(T)`, and*
+
+```
+‖ π|_T / π(T)  −  π ‖_TV  =  1 − π(T)
+```
+
+**Proof.** Detailed balance `π(x)Q(x,y) = π(y)Q(y,x)` is inherited verbatim for
+`x, y ∈ T`, and `Q^T` has zero row sums by construction, so `π|_T/π(T)` is stationary; the
+total-variation identity is immediate since `π|_T/π(T)` puts no mass outside `T`. ∎
+
+**Why this is the right boundary.** The alternative is the *absorbing* restriction of the
+Finite State Projection, which deletes the returning transitions too. That one comes with a
+genuine transient bound — the absorbed mass bounds the `L¹` error at every `t` — and in
+this model the bound is useless: measured on a 40-position instance it reaches `1.0`,
+because the chain crosses `∂T` constantly and almost always comes straight back. The
+reflecting restriction is the statement that those excursions are short, and its price is
+that the rigorous transient bound is gone (see §8, Open Problem 1).
+
+**The certificate.** By G1 both `Z_n` and, for any `T`, the restricted sum
+`Z_n(T) = Σ_{S ∈ T} e^{−βH(S)}` are computable, the latter directly since `T` is explicit.
+So
+
+```
+ε_eq(T)  =  1 − Z_n(T) / Z_n
+```
+
+is an exactly computed number, not an estimate. It is a valid bound on the error of the
+`t → ∞` limit, and it is the quantity the engine reports.
+
+### Lemma 5 (certificates add across a product)
+
+*If `p_a, q_a` are probability vectors with `‖p_a − q_a‖₁ ≤ ε_a`, then*
+
+```
+‖ ⊗_a p_a  −  ⊗_a q_a ‖₁  ≤  Σ_a ε_a
+```
+
+**Proof.** Telescope: replace factors one at a time. The `k`-th difference is
+`(⊗_{a<k} q_a) ⊗ (p_k − q_k) ⊗ (⊗_{a>k} p_a)`, whose `L¹` norm is `‖p_k − q_k‖₁` because
+the other factors are probability vectors and `‖x ⊗ y‖₁ = ‖x‖₁‖y‖₁`. Triangle inequality. ∎
+
+This is the reason a per-region tolerance of `ε/k` gives a global tolerance of `ε`, and the
+reason the engine can report one number assembled from `k` independent truncations.
+
+---
+
+## 5. The algorithm, derived rather than designed
+
+Everything in `src/rona/master/` now follows, in the sense that each piece is forced by one
+of the results above.
+
+1. **Represent the law as a sparse vector over an explicit retained set `T ⊆ S_n`**, with
+   reflecting boundary (Thm 4). Report `ε_eq(T)` from G1.
+2. **Integrate with an L-stable implicit method.** Forced by the eleven orders of magnitude
+   in §1.4. Backward Euler with step halving and one Richardson extrapolation; the
+   generator restricted to `T` is a weakly diagonally dominant M-matrix up to the leak, so
+   `(I − hQ)⁻¹` is nonnegative and the iteration cannot manufacture negative mass.
+3. **Grow `T` by expanding the states that currently carry probability** — not the ones
+   that carried it initially; and **prune on both the current probability and the
+   equilibrium weight**, so the retained set can shrink as well as grow. Pruning on
+   probability alone ratchets: states that mattered at `t = 0` are never released.
+4. **Seed `T` across barriers.** A greedy walk on the move graph cannot cross a ridge, so
+   the retained set has to be primed with configurations enumerated by energy, not by
+   reachability.
+5. **Condition on anchors and carry a tensor product (Thm 3).** The adaptive step is
+   §5.1 below.
+6. **Push forward along `ι_n` at each schedule time (§1.5)** and let the new positions join
+   the exterior region, which is exactly the region that `owner` assigns them to.
+
+### 5.1 Promotion, and its exactly computable price
+
+Promoting an element `e` to the anchor set does two things, each with a price that is a
+number the algorithm can compute rather than bound.
+
+Let `p` be the current law and let `m = p(Φ_{A ∪ {e}}) / p(Φ_A)` be the fraction of the
+represented mass on which `e` is present.
+
+- **Conditioning.** Discarding the complement costs exactly `1 − m` in `L¹`. Call it
+  `conditioned`.
+- **Rank-one truncation.** On the new fibre, Corollary 1.1 splits one region into two; the
+  conditional law is a joint distribution over that pair of regions and the representation
+  stores only its two marginals. The price is exactly
+
+  ```
+  factorised  =  ‖ joint  −  p_in ⊗ p_out ‖₁
+  ```
+
+  which is a computed sum over the enumerated joint, not a bound. (It is `0` iff the two
+  new regions are independent under the current law — not under `π`, under `p(t)`.)
+
+The step is taken only if `conditioned + factorised` is within budget, and the accepted
+cost is added to a running `slack`. The reported certificate is
+
+```
+slack  +  Σ_a ε_eq(T_a)
+```
+
+which is valid by Lemma 5. Three honest notes:
+
+- **Releasing an anchor is not an undo.** Multiplying the marginals back out is a lossless
+  *operation*, but the marginals do not remember the joint, so a promote/release round trip
+  moves the law by exactly the `factorised` term (measured: `1.4 × 10⁻⁵` relative on a
+  26-position instance; the test asserts equality with the recorded cost, not zero).
+- **Mass is deliberately not renormalised.** `Σ p` drifts below 1 by the compounded
+  conditioning terms (`a + b − ab` for two of them), and leaving it visible is how one sees
+  that conditioning happened. Renormalising hides exactly the quantity being certified.
+- **The budget must not be the threshold.** An early version raised the promotion threshold
+  on each refusal, which permanently blocked later legitimate promotions; the fix is a
+  per-round refusal set.
+
+---
+
+## 6. What the restatement is worth, measured
+
+Two claims that the abstract statement makes and the implementation confirms.
+
+**Unconditional factorisation fails.** If the method were "find a cut point and split", it
+would need some `m` with `Z_n ≈ Z[1..m] · Z[m+1..n]`. Measured as `1 − Z_L Z_R / Z` over
+every cut, the best cut gives `2.8 × 10⁻²` on a 50-position designed instance, `0.995` on
+one 60-position instance, `0.78` on a 70-position instance. Not a single cut anywhere below
+`10⁻³`. There is no useful unconditional product structure. Theorem 3 is not a dressed-up
+cut point; conditioning is doing all the work.
+
+**Conditional factorisation pays.** Same word, same tolerance `10⁻³`, 82 positions:
+
+| | states stored | states represented | wall time |
+|---|---|---|---|
+| flat vector | 820 | 820 | 156.7 s |
+| ⊗-representation | 1,292 | 973,824 | 50.8 s |
+
+A factor of `3.1`, growing with `n` (at 70 positions: `124.9 s` vs `35.8 s`). And at a
+45-position instance across tolerances, flat/⊗ state counts are `252/98` at `10⁻²`,
+`538/147` at `10⁻³`, `1905/218` at `10⁻⁴`, `2586/343` at `10⁻⁵`.
+
+---
+
+## 7. Where the restatement says the method must fail
+
+Theorem 3 buys nothing when `A` is empty or when the regions it induces are lopsided,
+because the gain is `∏|S[P_a]| / Σ|S[P_a]|`, which is `1` when one region holds everything.
+Since `A` is chosen from positions where `π` is near-certain, the abstract prediction is:
+
+> The method's advantage vanishes on instances whose equilibrium pair marginals are diffuse,
+> and can be *negative* when the certain elements leave one large region plus several tiny
+> ones.
+
+Both halves were observed. At 55 positions on one instance the anchors leave a single
+37-position region and the `⊗` representation needs **more** states than the flat one
+(1,745 vs 1,118). And on a 316-position word drawn from a letter distribution that makes
+`R` sparse and `w` shallow, the solver reaches ~40 positions with 6,725 states and a
+certificate still at `1.8 × 10⁻²`: no element is certain enough to anchor, so there is
+nothing to condition on.
+
+This is the main thing the restatement gives that the physical description did not. The
+failure is not "the energy model is wrong" or "more states are needed". It is that the
+instance has no separator with high marginal probability, and the entire method is a
+statement about such separators.
+
+---
+
+## 8. Open problems
+
+These are the questions the restatement makes well-posed. They are stated so that each has
+an answer.
+
+**Open Problem 1 (the transient certificate).** Let `Q` be reversible w.r.t. `π` on a
+finite `Ω`, let `T ⊆ Ω` with `π(Ω ∖ T) = δ`, let `p(0)` be supported in `T`, and set
+`p(t) = e^{tQ}p(0)`, `p^T(t) = e^{tQ^T}p(0)` for the reflecting restriction. Bound
+
+```
+sup_{t ≤ τ} ‖ p(t) − p^T(t) ‖₁
+```
+
+in terms of `δ`, the spectral gap of `Q`, and the relaxation time of `Q` conditioned to
+`Ω ∖ T` — *or* exhibit a family showing no such bound exists.
+
+This is **the** gap. `ε_eq(T)` from Theorem 4 bounds the `t → ∞` error and is reported as
+though it bounded the error at `t`. The known transient bound (absorbing FSP) is rigorous,
+applies to a different operator, scales with `t` and with the largest rate, and is therefore
+vacuous here. Note that the quantity being bounded is *not* small merely because `δ` is:
+the evidence that `p^T` tracks `p` is that excursions outside `T` return fast, which is a
+statement about the conditioned chain, so the conditioned relaxation time has to appear.
+Until this is settled, every number this engine reports as a certificate is a certificate of
+the stationary error and a well-tested heuristic for the transient one, and the
+documentation should say so in those words.
+
+**Open Problem 2 (rank across a separator event).** Theorem 3 holds on a fixed fibre. The
+schedule and the dynamics both destroy fibres: an anchor's arc can break, merging two
+regions. Starting from a rank-one law on `Φ_A`, what is the rank of the law on `Φ_{A'}`
+after a merge, as a function of elapsed time? A bound of the form "rank `≤ ρ(βΔ)`
+independent of region size" would turn the adaptive heuristic of §5.1 into an algorithm
+with a complexity statement. Empirically the engine never carries rank above one and pays
+the measured defect instead, which is why it degrades gracefully rather than failing.
+
+**Open Problem 3 (the honest complexity question).** Is there an algorithm for Problem P
+with runtime polynomial in `N` and `1/ε`? Note what the answer cannot be. It cannot be
+blocked by `#P`-hardness of counting, because `Z_n` is in `P` (G1). It cannot be blocked by
+slow mixing *per se*, because P does not ask for the mixing limit. The obstruction, if
+there is one, is that the *support* of `p_n(t)` — a transient object — may require
+exponentially many elements to describe to accuracy `ε` even though `π_n` does not. Making
+that precise, e.g. by exhibiting `(w, c)` for which every `ε`-accurate representation at
+some `t` has exponential description length, would be the first genuine lower bound in this
+area.
+
+**Open Problem 4 (does the certificate survive higher rank?).** Lemma 5 gives additivity of
+`L¹` errors across a *product*. For a rank-`ρ` representation `Σ_{i≤ρ} λ_i ⊗_a p_a^{(i)}`,
+the analogous statement carries `Σ_i |λ_i|`, which is not `1` when the `λ_i` are signed —
+as they are after any orthogonalisation. Whether a numerically usable certificate exists for
+signed low-rank representations is open, and determines whether Open Problem 2's answer
+could ever be used.
+
+**Open Problem 5 (beyond non-crossing).** Everything in §4 rests on non-crossing. If the
+state space is enlarged to allow `i < k < j < l`, `owner` is no longer a function, Lemma 1
+is false, and the fibre is not a product. Is there a *bounded-crossing* relaxation — allow
+`q` crossings, for fixed small `q` — on which a treewidth-`O(q)` analogue of Lemma 1 and
+Theorem 3 holds? This is the mathematical form of the pseudoknot question, and it is
+plausibly the most tractable of the five.
+
+---
+
+## 9. Dictionary
+
+| Abstract | Implementation |
+|---|---|
+| `Σ`, `R`, `θ` | alphabet, pairing relation, `MoveModel.min_loop` |
+| configuration `A ∈ S_n` | `structures.Structure` — a `frozenset` of pairs |
+| face additivity (§1.3) | the loop decomposition of the energy evaluator |
+| `Q_n` of §1.4 | `moves.neighbours` + `generator.build_generator` |
+| `ι_n` pushforward | `cotrans.transcribe`, `Anchored.grow` |
+| retained set `T`, reflecting | `fsp.Solver` |
+| `ε_eq(T)` (Thm 4, G1) | `certify.certify` → `certified_outside()` |
+| L-stable integration (§5, 2) | `integrate.integrate` |
+| anchor set `A`, regions `P_a` | `factor.Region`, `factor.decompose` |
+| Corollary 1.1 (product) | `factor.restrict` / `factor.rejoin` |
+| Theorem 3 (Kronecker sum) | `anchored.Anchored.advance` |
+| `conditioned`, `factorised` (§5.1) | `anchored.Promotion` |
+| Lemma 5 (additivity) | `Anchored.certificate()` |
+
+One implementation note that is really a mathematical one: the regions are stored as sets
+of **positions**, not as sets of admissible elements. They have to be, because `ι_n` adds
+positions to the exterior region while the process runs, and a region defined by its
+elements could not absorb them.
+
+---
+
+## 10. What the restatement makes visible in the literature
+
+Posed this way, the problem's neighbours are not the RNA folding tools. They are:
+
+- **Finite State Projection** (Munsky & Khammash) for the retained-set-plus-certificate
+  shape, and the reflecting variant (Cao, Terebus & Liang) for the boundary choice — with
+  the caveat of Open Problem 1, that the certificate theorem belongs to the absorbing
+  variant.
+- **Junction trees and separator conditioning** (Lauritzen & Spiegelhalter) for G1 and
+  Corollary 1.1. The interval dynamic program of G1 *is* message passing on the nesting
+  forest; nothing about it is RNA-specific.
+- **Tensor-train / QTT solvers for the chemical master equation** (Dolgov, Khoromskij,
+  Kazeev) and **dynamical low-rank integration** (Koch & Lubich; Lubich & Oseledets) for
+  what Open Problem 2 is asking. The difference here is that the tensor structure is not
+  imposed on a lattice of species counts but *read off the state space's own combinatorics*,
+  and is exact rather than variational — which is why the error terms in §5.1 are computed
+  rather than estimated.
+- **Metastability and quasi-stationary distributions** for Open Problem 1.
+- **Markov chain lumping** (Kemeny & Snell) for the coarse-graining in `coarse.py`, which is
+  a reporting device and not part of the solver.
+
+What appears not to be in any of them is Theorem 3 in the form stated: the observation that
+the separator conditioning of a graphical model factorises the *generator* of a local-move
+Markov chain on its configurations into a Kronecker sum, hence the semigroup into a tensor
+product, hence that a rank-one law is exactly propagated on a fibre. That is the one
+sentence this whole document exists to isolate, and it mentions no molecule.
