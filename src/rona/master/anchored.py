@@ -216,7 +216,13 @@ class Anchored:
         if len(inside) < self.min_region or len(rest) < self.min_region:
             return None
 
-        # the conditional joint over the two halves, and its marginals
+        # The conditional joint over the two halves, and its marginals.  Note
+        # the division by ``held``: the joint is the law *conditioned* on the
+        # pair, of mass 1, so its marginals have mass 1 and ``p_in (x) p_out``
+        # has mass 1 too.  Forming the joint unnormalised would give a product
+        # of mass ``held**2`` and a meaningless ``factorised`` term.  ``held``
+        # is then carried by exactly one factor in ``_install`` below, so the
+        # represented mass is ``held`` and the surrogate is mass-preserving.
         joint: dict[tuple[Structure, Structure], float] = {}
         for state, p in kept:
             body = state - {pair}
@@ -349,6 +355,8 @@ class Anchored:
         ``slack`` is what the promotions cost, measured when they were made.
         """
         total = self.slack
+        # Both terms are L1: ``slack`` by construction, and ``certified_outside``
+        # since it doubles the equilibrium weight outside (see its docstring).
         for solver in self.parts.values():
             outside = solver.certified_outside()
             if outside != outside:  # pragma: no cover - optional dependency

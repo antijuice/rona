@@ -87,6 +87,14 @@ def integrate(
         if error <= tolerance:
             break
         coarse = fine
-    # Richardson: backward Euler is first order, so 2*fine - coarse is second
-    extrapolated = np.maximum(2.0 * fine - coarse, 0.0)
-    return extrapolated, error
+    # Richardson: backward Euler is first order, so 2*fine - coarse is second.
+    # Backward Euler alone is L-stable and its resolvent is nonnegative, so it
+    # cannot make negative mass.  The extrapolation can: its stability function
+    # 2/(1-z/2)**2 - 1/(1-z) is negative at, e.g., z = -10 (2/36 - 1/11).  The
+    # clip is therefore a real correction, not a rounding guard, and an earlier
+    # version applied it silently - destroying mass exactly where positivity was
+    # claimed.  Charge what the clip removes to the reported error.
+    raw = 2.0 * fine - coarse
+    clipped = float(-np.minimum(raw, 0.0).sum())
+    extrapolated = np.maximum(raw, 0.0)
+    return extrapolated, error + clipped

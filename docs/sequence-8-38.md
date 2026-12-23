@@ -38,9 +38,17 @@ At 30 nt the two agree, which is the check that the kinetic number means
 something: the hairpin has had time to equilibrate and it has. By 40 nt the
 downstream sequence has arrived and equilibrium has moved on — the hairpin's share
 falls to 0.47 — but the molecule is still holding it at 0.77. That gap, 0.30, is
-well outside the 1.8e-2 the certificate admits to missing, so it is a result and
-not noise: **the 8–38 hairpin is metastable, retained above its equilibrium
-occupancy while the transcript grows past it.**
+an order of magnitude outside the at most 3.6e-2 the certificate admits to
+missing, so it is a result and not noise: **the 8–38 hairpin is metastable,
+retained above its equilibrium occupancy while the transcript grows past it.**
+
+One caveat on what is carrying that claim. The certificate bounds truncation
+against the *stationary* law, and this is a statement about the transient one;
+`examples/07_certificate_audit.py` measures the gap between the two and finds the
+transient error running well above the reported bound. What supports the result
+here is the 30 nt row instead: kinetic and exact equilibrium agree to 0.004 where
+the hairpin has had time to equilibrate, which is a direct check that the solver
+is tracking this instance's law rather than an argument from the bound.
 
 The hairpin itself, at 30 nt, is
 

@@ -186,9 +186,9 @@ What is built and verified (`rona.master`, `tests/test_master.py`):
 | long-time limit | Boltzmann distribution from the energy model | L1 = 3e-11 |
 | time integration | scipy's exact matrix exponential | matches; error *estimate* accurate to ~7% |
 | positivity, mass | - | non-negative, mass 1.000000000 |
-| FSP certificate | error measured on the fully enumerated space | never violated, and exactly tight |
+| FSP certificate | error measured on the fully enumerated space | valid and tight (0.70-1.00) once equilibrated; 5-363x too small in the transient |
 
-Three defects were found by those checks rather than by reasoning, and each is
+Four defects were found by those checks rather than by reasoning, and each is
 worth keeping in view:
 
 1. **Helix-level moves are not self-inverse.** Nucleating a block beside an
@@ -206,6 +206,20 @@ worth keeping in view:
 3. **Truncation error and integration error are different things.** Conflating
    them reported a bound of 3e-11 on an answer that was 7e-2 wrong. The
    certificate covers truncation only.
+4. **The certificate was in the wrong unit, and it only means anything at
+   equilibrium.** Two things, found by auditing the row above rather than by
+   running the solver; `examples/07_certificate_audit.py` reproduces both.
+   First, `1 - pi(T)` is a *total-variation* distance and was being added to an
+   L1 `slack`, so every certificate reported was up to 2x too small. On a 21 nt
+   space at `tol = 1e-2`, `t = 1` the true error is 3.59e-4 against a corrected
+   certificate of 5.15e-4 - but against the bare weight, 2.58e-4, the bound is
+   **violated**, which is what retired "never violated" from the table. The
+   factor is restored in `certified_outside`. Second, and not fixed: the bound
+   is derived from the stationary law, and at transient times the true error runs
+   5x to 363x above truncation and integration error combined. So the number is
+   a bound on the answer the solver is heading towards, not on the one it
+   reports. That is problem A1 of `abstract-problem.md`, answered there by
+   Theorem A1.1 and not yet implemented here.
 
 ### The result that matters
 

@@ -200,11 +200,25 @@ class Solver:
         return csr_matrix((data, (rows, cols)), shape=(size, size)), escapes
 
     def certified_outside(self) -> float:
-        """Equilibrium weight outside the retained set, against an exact ``Z``.
+        """L1 cost of the truncation, against an exact ``Z``.
+
+        Kelly's truncation lemma (Theorem 4) says the reflecting chain relaxes
+        to ``pi`` conditioned on the retained set, so the weight sitting outside
+        is what the truncation costs.  That weight, ``1 - pi(T)``, is the *total
+        variation* distance; the L1 distance is twice it, and L1 is the unit
+        every other term in the certificate is measured in.  An earlier version
+        returned the total-variation figure and added it to an L1 ``slack``,
+        which understated every certificate this engine reported by up to 2x.
+        ``certified_outside_tv`` returns the raw weight.
 
         ``nan`` when ViennaRNA is not installed, which the caller treats as
         "fall back to the weaker estimate" rather than as an error.
         """
+        weight = self.certified_outside_tv()
+        return weight if weight != weight else 2.0 * weight
+
+    def certified_outside_tv(self) -> float:
+        """The equilibrium weight outside the retained set, ``1 - pi(T)``."""
         from .certify import partition_function_energy
 
         ensemble = self._ensemble.get(self.length, ...)
@@ -246,7 +260,10 @@ class Solver:
         outside = 0.0
         for target in {state for state, _column, _rate in escapes}:
             outside += math.exp(-(self._energy(target) - reference) / self.energy.kT)
-        return outside / (inside + outside)
+        # Doubled for the same reason as ``certified_outside``: this estimates
+        # the weight outside, which is a total-variation figure, and the caller
+        # compares it against an L1 tolerance.
+        return 2.0 * outside / (inside + outside)
 
     def _padded(self) -> np.ndarray:
         vector = np.zeros(len(self.states))

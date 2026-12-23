@@ -320,3 +320,48 @@ def test_loop_local_delta_equals_a_full_evaluation_everywhere(sequence):
             checked += 1
     assert checked > 80
     assert worst < 1e-9, f"loop-local delta disagrees with full evaluation: {worst:.2e}"
+
+
+def test_the_truncation_term_is_an_l1_distance_not_a_total_variation_one():
+    """Correction 3: ``1 - pi(T)`` is TV; the L1 distance is twice it.
+
+    The certificate adds this term to ``slack``, which is an L1 quantity, so
+    reporting the bare weight understates the error by up to 2x.
+    """
+    sequence = "GGGAAACCCAAAGGGAAACCC"
+    energy = EnergyCache(FoldingEnergy(sequence))
+    solver = Solver(energy, MoveModel(), length=len(sequence), tolerance=1e-3)
+    solver.advance(1e-3)
+    weight = solver.certified_outside_tv()
+    if weight != weight:  # ViennaRNA absent; nothing exact to compare against
+        pytest.skip("ViennaRNA not installed")
+    assert 0.0 <= weight <= 1.0
+    assert solver.certified_outside() == pytest.approx(2.0 * weight)
+
+
+def test_the_integrator_charges_what_the_positivity_clip_removes():
+    """Correction 8: Richardson-extrapolated backward Euler is not positive.
+
+    Backward Euler's own resolvent is nonnegative, but the extrapolation's
+    stability function ``2/(1-z/2)**2 - 1/(1-z)`` is negative at ``z = -10``.
+    A state that starts occupied and equilibrates to nearly nothing is driven
+    below zero there, and clipping it silently destroys mass.
+    """
+    from scipy.sparse import csr_matrix
+    from rona.master.integrate import integrate, _march, _factor
+
+    rate, back = 1000.0, 1e-6
+    matrix = csr_matrix(np.array([[-rate, rate], [back, -back]]).T)
+    start = np.array([1.0, 0.0])
+    dt = 10.0 / (rate + back)  # put the decaying mode exactly at z = -10
+
+    raw = 2.0 * _march(_factor(matrix, dt / 2), start, 2) - _march(
+        _factor(matrix, dt), start, 1)
+    assert raw.min() < 0.0, "expected the extrapolation to undershoot here"
+
+    out, error = integrate(matrix, start, dt, tolerance=1.0, max_halvings=1)
+    assert out.min() >= 0.0
+    bare = float(np.abs(_march(_factor(matrix, dt / 2), start, 2)
+                        - _march(_factor(matrix, dt), start, 1)).sum())
+    assert error == pytest.approx(bare + float(-np.minimum(raw, 0.0).sum()))
+    assert error > bare
