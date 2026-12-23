@@ -365,3 +365,80 @@ def test_the_integrator_charges_what_the_positivity_clip_removes():
                         - _march(_factor(matrix, dt), start, 1)).sum())
     assert error == pytest.approx(bare + float(-np.minimum(raw, 0.0).sum()))
     assert error > bare
+
+
+A1_SEQUENCE = "GGGAAACCCAAAGGG"
+
+
+def _exact_law(sequence, t):
+    """The true law at time ``t``, from the fully enumerated generator."""
+    from scipy.linalg import expm
+
+    _cache, _model, order, index, matrix, _pairs = chain(sequence)
+    start = np.zeros(len(order))
+    start[0] = 1.0
+    return index, order, expm(matrix.toarray() * t) @ start
+
+
+def test_a1_1_bounds_the_transient_where_the_stationary_certificate_does_not():
+    """Theorem A1.1 covers the law reported; ``certified_outside`` covers its limit.
+
+    At a short horizon on a deliberately capped retained set, the equilibrium
+    weight outside is 1.28e-4 while the true error is 7.7e-4 -- the stationary
+    certificate is violated six times over, because it bounds the distance to
+    the law the solver is heading towards, not the one it has. A1.1 holds.
+    """
+    pytest.importorskip("RNA")
+    horizon = 1e-7
+    index, order, reference = _exact_law(A1_SEQUENCE, horizon)
+
+    solver = Solver(EnergyCache(FoldingEnergy(A1_SEQUENCE)), MoveModel(),
+                    length=len(A1_SEQUENCE), tolerance=1e-9, max_states=72)
+    solver.advance(horizon)
+    got = np.zeros(len(order))
+    for state, p in zip(solver.states, solver.probability):
+        got[index[state]] += float(p)
+    true = float(np.abs(got - reference).sum())
+
+    stationary = solver.certified_outside()
+    transient = solver.transient_certificate()
+    assert true > stationary, "expected the stationary bound to be violated here"
+    assert true <= transient + solver.integration_error
+    # and the bound is not simply the trivial one
+    assert transient < 2.0
+
+
+def test_a1_1_charges_nothing_when_nothing_is_truncated():
+    """With the whole space retained, delta and Gamma_T vanish and so must the bound.
+
+    Any residual error is then time integration, which A1.1 does not cover and
+    which ``integration_error`` reports separately.
+    """
+    pytest.importorskip("RNA")
+    solver = Solver(EnergyCache(FoldingEnergy(A1_SEQUENCE)), MoveModel(),
+                    length=len(A1_SEQUENCE), tolerance=1e-9, max_states=10_000)
+    solver.advance(1e-6)
+    assert solver.certified_outside() == pytest.approx(0.0, abs=1e-9)
+    assert solver.transient_certificate() == pytest.approx(0.0, abs=1e-9)
+
+
+def test_the_reflecting_gap_is_a_lower_bound_on_the_true_gap():
+    """``reflecting_gap`` must never overstate lam_T.
+
+    The certificate carries ``(1 - exp(-lam*t))/lam``, which decreases in
+    ``lam``, so an overstated gap would understate the error.  Checked against a
+    dense symmetric eigendecomposition of the same operator.
+    """
+    pytest.importorskip("RNA")
+    solver = Solver(EnergyCache(FoldingEnergy(A1_SEQUENCE)), MoveModel(),
+                    length=len(A1_SEQUENCE), tolerance=1e-9, max_states=72)
+    solver.advance(1e-6)
+    matrix, _escapes = solver._assemble()
+    dense = matrix.toarray()
+    symmetric = np.sqrt(np.maximum(dense * dense.T, 0.0))
+    np.fill_diagonal(symmetric, np.diag(dense))
+    # the symmetrisation must be exact, i.e. detailed balance holds on T
+    assert np.allclose(symmetric, symmetric.T, atol=1e-18)
+    spectrum = np.sort(np.linalg.eigvalsh(-symmetric))
+    assert spectrum[0] == pytest.approx(0.0, abs=1e-6 * max(1.0, spectrum[-1]))
+    assert 0.0 <= solver.reflecting_gap(matrix) <= spectrum[1] + 1e-9

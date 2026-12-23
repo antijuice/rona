@@ -187,6 +187,7 @@ What is built and verified (`rona.master`, `tests/test_master.py`):
 | time integration | scipy's exact matrix exponential | matches; error *estimate* accurate to ~7% |
 | positivity, mass | - | non-negative, mass 1.000000000 |
 | FSP certificate | error measured on the fully enumerated space | valid and tight (0.70-1.00) once equilibrated; 5-363x too small in the transient |
+| transient certificate (A1.1) | the same | never violated, including where the stationary one is; vacuous, at the trivial bound of 2 |
 
 Four defects were found by those checks rather than by reasoning, and each is
 worth keeping in view:
@@ -220,6 +221,23 @@ worth keeping in view:
    a bound on the answer the solver is heading towards, not on the one it
    reports. That is problem A1 of `abstract-problem.md`, answered there by
    Theorem A1.1 and not yet implemented here.
+5. **A1.1 is implemented, sound, and vacuous.** `transient_certificate` is
+   Theorem A1.1, accumulated over Corollary A1.3's windows when
+   `certify_transient` is set, and it does what was wanted of it: on the case
+   where the stationary certificate is violated six times over it holds, at
+   0.29. Everywhere else it sits at the trivial bound of 2, so it is a bound and
+   not yet a measurement. `examples/07_certificate_audit.py` ends by saying
+   where the constant goes, and the answer is not the one expected. `M` was the
+   suspect - the document calls it "the weak point" - but `M` decays from 9e3 to
+   1.00 as the law relaxes and its term falls to 7e-4. The constant is lost in
+   `Gamma_T`, the second moment of the boundary escape rate: zipping runs at
+   1e7 s^-1, so the L2 route pays `sqrt(pi(T)*Gamma_T) = 3.9e4` against a
+   quantity that cannot exceed 2. This is the same disease as the absorbing
+   boundary, one level up. Closing it needs the decay *profile* of A1.6 or A1.8
+   rather than `1/lam_T`: the boundary sum those use is already 22x smaller than
+   the square root, and the profile is where the remaining five orders are.
+   A1.8 is the cheaper of the two - no eigenvectors, and its profiles are
+   non-increasing so upper Riemann sums are rigorous.
 
 ### The result that matters
 
